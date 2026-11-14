@@ -1,50 +1,57 @@
-# Tasks — PROMPT 17: Web Foundation & Public Pages
+# Tasks — PROMPT 18: Web Auth, Buyer & Seller Flows
 
-**Prereq:** `spec.md` approved.
+**Prereq:** PROMPT 17 complete & verified.
 **Status legend:** ☐ todo · ◐ doing · ☑ done & verified
 
-## A. Scaffold & tooling
+## A. Auth & session
 
-- ☑ A1 `web/package.json` (next 16.4.6, react 19, next-intl, react-query, tailwind 4, `@trust/shared`) + scripts `dev/build/start/lint/typecheck`.
-- ☑ A2 `tsconfig.json` (extends `@trust/config/tsconfig.react.json`, `@/*` paths), `next.config.ts` (`transpilePackages`), `postcss.config.mjs`, `eslint.config.mjs`, `next-env.d.ts`.
-- ☑ A3 `pnpm install` → lockfile updated; root `pnpm typecheck`/`lint` still clean.
+- ☑ A1 OTP login flow: request → verify, httpOnly `tb_refresh` cookie, silent refresh on 401, logout (`/auth/logout`), session list (`/auth/sessions`).
+- ☑ A2 `api-client.ts`: bearer token from in-memory store + cookie refresh, idempotency-key support, 401 → silent refresh → retry, `tb:unauthorized` event on hard failure.
+- ☑ A3 `auth.ts`/`server-api.ts`: server-side `getServerUser`, `getServerAccessToken`, `serverFetch`, `requireUser` guard (redirects `/login` or `/restricted`).
+- ☑ A4 `auth-provider.tsx` + `AuthProvider`/`useAuth`: client session, `/me` bootstrap, auto-login on OTP verify, logout clears token + redirects.
 
-## B. i18n & design system
+## B. Buyer routes
 
-- ☑ B1 `src/i18n/{routing,request,navigation}.ts` + `src/proxy.ts` (bn default, `/` → `/bn`).
-- ☑ B2 `messages/bn.json` + `messages/en.json` — every visible string (nav, home, search, listing, seller, states, legal headings, footer, meta).
-- ☑ B3 `app/globals.css` `@theme` tokens (colours, type scale, spacing, radius, shadows) + base styles/a11y focus.
-- ☑ B4 UI kit: `Button/Input/Modal/Toast/Badge/Card/Skeleton/EmptyState` + `lib/cn.ts`, `lib/format.ts` (৳ + bn digits), `lib/types.ts`.
+- ☑ B1 `/[locale]/verify/nid`: buyer NID KYC form (direct-to-R2 presigned PUT, front/back ID photos, consent, poll status).
+- ☑ B2 `/[locale]/chat`: chat inbox (thread list, unread badges, empty state).
+- ☑ B3 `/[locale]/chat/[threadId]`: chat thread (Socket.IO, optimistic echo/rollback, offer cards accept/decline/counter, reveal button + quota, block/report).
+- ☑ B4 `/[locale]/favorites`, `/[locale]/saved-searches`, `/[locale]/notifications`: buyer account pages.
 
-## C. Shell & states
+## C. Seller routes
 
-- ☑ C1 `[locale]/layout.tsx`: html lang/dir, skip link, header (logo, category nav, search, locale switcher, login link), footer (legal links), `Providers`.
-- ☑ C2 `Providers` (react-query + toast), `OfflineBanner` (online/offline events), `loading.tsx` skeleton, `error.tsx` retry, `not-found.tsx`, `ErrorState`.
+- ☑ C1 `/[locale]/seller`: dashboard (active/sold counts, views, quick links).
+- ☑ C2 `/[locale]/seller/listings`: listings table (status badges, boost indicator, edit links).
+- ☑ C3 `/[locale]/seller/listings/new`: listing create (image reorder/hero, category, condition, price + baseline hint, draft autosave).
+- ☑ C4 `/[locale]/seller/listings/[id]/edit`: listing edit (optimistic lock via `version`, stale reload prompt).
+- ☑ C5 `/[locale]/seller/boost`: boost checkout (package select, credits apply, gateway redirect, poll).
+- ☑ C6 `/[locale]/seller/credits`, `/[locale]/seller/receipts/[paymentId]`: credits balance + receipt download.
 
-## D. Data & SEO plumbing
+## D. Account & enforcement
 
-- ☑ D1 `lib/api.ts` `safeFetch` wrappers: trending, search, listing detail, price baseline; soft-fail taxonomy.
-- ☑ D2 `lib/categories.ts` deterministic slug→ObjectId mirror of `seed.ts`; top categories.
-- ☑ D3 `lib/seo.ts` metadata builder + `Product`/`BreadcrumbList` JSON-LD; `app/robots.ts`; `app/sitemap.ts`.
+- ☑ D1 `/[locale]/me`: profile summary (display name, phone, KYC status, seller stats).
+- ☑ D2 `/[locale]/me/settings`: display name, notification prefs, session list + revoke.
+- ☑ D3 `/[locale]/me/delete`: account deletion form.
+- ☑ D4 `/[locale]/restricted`: enforcement screen (warned/suspended/banned) + appeal CTA.
+- ☑ D5 `/[locale]/support`: support page.
 
-## E. Public pages
+## E. Error UX
 
-- ☑ E1 `/[locale]` home: hero + search, top categories, `BoostedRail`, organic grid, trust section.
-- ☑ E2 `/[locale]/category/[slug]`: static params, header/breadcrumb, results, pagination, empty, 404.
-- ☑ E3 `/[locale]/search`: GET filters (q/category/district/condition/price/sort), SSR results, total, pagination, empty, degraded notice.
-- ☑ E4 `/[locale]/listings/[id]`: gallery, price, condition, description, seller card, map, Contact CTA, boosted notice, ISR + metadata + JSON-LD.
-- ☑ E5 `/[locale]/login`: phone shell + consent links + release notice, noindex.
-- ☑ E6 Legal pages (terms/privacy/prohibited) from `content/legal.ts`, bn/en, sourced from Pre-Launch_Actions.
+- ☑ E1 401 → silent refresh, then redirect to `/login`.
+- ☑ E2 403 → `/restricted` screen.
+- ☑ E3 409 → conflict toast / reload prompt.
+- ☑ E4 422 → inline field errors via `fieldErrorMessage`.
+- ☑ E5 426 → force-update modal.
+- ☑ E6 429 → toast with retry-after.
 
 ## F. Verification
 
-- ☑ F1 `pnpm -C web typecheck` + `pnpm -C web lint` clean.
-- ☑ F2 `pnpm -C web build` succeeds **with backend down** (soft-fail paths).
-- ☑ F3 Backend up + temp demo listing (`.trae/tmp`, deleted after): SSR view-source contains title + `৳`; `/en` vs `/bn` copy differs; locale cookie persists; category/search/sitemap/robots 200.
-- ☑ F4 Lighthouse SEO ≥ 90 on `/bn/listings/<id>` (mobile).
-- ☑ F5 Root regression: `pnpm typecheck`, `pnpm lint`, backend tests 141/141.
+- ☑ F1 `pnpm -C web typecheck` → 0 errors.
+- ☑ F2 `pnpm -C web lint` → clean.
+- ☑ F3 `pnpm -C web build` → all routes compiled.
+- ☑ F4 All authenticated routes guarded by `requireUser`; no token in `localStorage`; suspended accounts see `/restricted`.
 
 ## G. Docs
 
-- ☑ G1 `prompt.md` PROMPT 17 checkboxes ☑ + row 17 ☑.
-- ☑ G2 `checklist.md` PROMPT 17 entry; `.env.example` web vars; API_spec unchanged (state explicitly in checklist).
+- ☑ G1 `prompt.md` PROMPT 18 checkboxes ☑ + row 18 ☑.
+- ☑ G2 `tasks.md` PROMPT 18 task list, all ☑ after verification. *(this file)*
+- ☑ G3 `checklist.md` PROMPT 18 entry.

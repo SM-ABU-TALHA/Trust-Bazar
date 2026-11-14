@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { redirect } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import { LoginForm } from '@/components/login-form';
 import { Card } from '@/components/ui/card';
 import { buildMetadata } from '@/lib/seo';
+import { getServerUser } from '@/lib/auth';
 import type { Locale } from '@/lib/format';
 
 export async function generateMetadata({
@@ -23,9 +25,19 @@ export async function generateMetadata({
   });
 }
 
-export default async function LoginPage({ params }: { params: Promise<{ locale: string }> }) {
+export default async function LoginPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ next?: string }>;
+}) {
   const { locale } = await params;
   setRequestLocale(locale);
+
+  const user = await getServerUser();
+  const { next = '/' } = await searchParams;
+  if (user) redirect(next);
 
   const t = await getTranslations({ locale });
 

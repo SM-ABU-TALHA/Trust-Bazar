@@ -8,6 +8,7 @@ import { Providers } from '@/components/providers';
 import { SiteHeader } from '@/components/layout/site-header';
 import { SiteFooter } from '@/components/layout/site-footer';
 import { OfflineBanner } from '@/components/states/offline-banner';
+import { ForceUpdateModal } from '@/components/config/force-update-modal';
 import { SITE_URL } from '@/lib/seo';
 import type { Locale } from '@/lib/format';
 import '../globals.css';
@@ -61,8 +62,8 @@ export default async function LocaleLayout({
   return (
     <html lang={locale === 'bn' ? 'bn-BD' : 'en'}>
       <body>
-        <Providers>
-          <NextIntlClientProvider messages={messages}>
+        <NextIntlClientProvider messages={messages}>
+          <Providers>
             <a href="#main" className="skip-link">
               {t('nav.skipToContent')}
             </a>
@@ -72,8 +73,9 @@ export default async function LocaleLayout({
               {children}
             </main>
             <SiteFooter />
-          </NextIntlClientProvider>
-        </Providers>
+            <ForceUpdateModal />
+          </Providers>
+        </NextIntlClientProvider>
       </body>
     </html>
   );

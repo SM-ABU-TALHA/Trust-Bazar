@@ -79,3 +79,17 @@
 - ☑ Root regression: `pnpm typecheck` + `pnpm lint` clean; backend 141/141 (auth suite re-run once after a transient DNS `ESERVFAIL`)
 - ☑ `.env.example` web vars (`API_BASE_URL`, `NEXT_PUBLIC_SITE_URL`, `WEB_PORT`); `API_spec.md` unchanged
 
+## PROMPT 18 — Web Auth, Buyer & Seller Flows
+- ☑ Auth: OTP login (request → verify), httpOnly cookie session, silent refresh on 401, logout, session list (`/auth/sessions`)
+- ☑ Buyer routes: `/verify/nid`, `/chat`, `/chat/[threadId]`, `/favorites`, `/saved-searches`, `/notifications`, `/me`, `/me/settings`, `/me/delete`
+- ☑ Seller routes: `/seller`, `/seller/listings`, `/seller/listings/new`, `/seller/listings/[id]/edit`, `/seller/boost`, `/seller/credits`, `/seller/receipts/[paymentId]`
+- ☑ KYC upload UI: direct-to-R2 presigned PUT with progress, retry, validation messages
+- ☑ Listing create/edit: image reorder (hero = first), category, condition, price with baseline hint, draft autosave
+- ☑ Chat UI: Socket.IO, optimistic echo + rollback, offer cards, reveal button with remaining quota, block/report
+- ☑ Enforcement screen `/restricted` with appeal CTA; support page
+- ☑ Error UX: 401 silent refresh, 403 → screen, 409 → reload prompt, 422 → inline field, 426 → force update modal, 429 → toast with retry-after
+- ☑ `pnpm -C web typecheck` → 0 errors
+- ☑ `pnpm -C web lint` → clean
+- ☑ `pnpm -C web build` → all routes compiled
+- ☑ No token in `localStorage`; suspended account sees `/restricted`; all API failures render human bn/en messages
+

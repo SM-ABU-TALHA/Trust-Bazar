@@ -10,9 +10,17 @@ export interface ListingGridProps {
   emptyTitle: string;
   emptyBody: string;
   emptyAction?: ReactNode;
+  favorited?: boolean;
 }
 
-export function ListingGrid({ items, locale, emptyTitle, emptyBody, emptyAction }: ListingGridProps) {
+export function ListingGrid({
+  items,
+  locale,
+  emptyTitle,
+  emptyBody,
+  emptyAction,
+  favorited,
+}: ListingGridProps) {
   if (items.length === 0) {
     return <EmptyState title={emptyTitle} description={emptyBody} action={emptyAction} />;
   }
@@ -20,7 +28,12 @@ export function ListingGrid({ items, locale, emptyTitle, emptyBody, emptyAction 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {items.map((listing) => (
-        <ListingCard key={listing.id} listing={listing} locale={locale} />
+        <ListingCard
+          key={listing.id}
+          listing={listing}
+          locale={locale}
+          favorited={favorited}
+        />
       ))}
     </div>
   );

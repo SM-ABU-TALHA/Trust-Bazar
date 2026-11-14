@@ -1,12 +1,21 @@
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Badge } from '@/components/ui/badge';
+import { FavoriteToggle } from '@/components/listings/favorite-toggle';
 import { districtLabel } from '@/lib/categories';
 import { formatBdt } from '@/lib/format';
 import type { Locale } from '@/lib/format';
 import type { ListingCard as ListingCardData } from '@/lib/types';
 
-export function ListingCard({ listing, locale }: { listing: ListingCardData; locale: Locale }) {
+export function ListingCard({
+  listing,
+  locale,
+  favorited = false,
+}: {
+  listing: ListingCardData;
+  locale: Locale;
+  favorited?: boolean;
+}) {
   const t = useTranslations();
 
   return (
@@ -32,6 +41,9 @@ export function ListingCard({ listing, locale }: { listing: ListingCardData; loc
               <Badge variant="warning">{t('common.sponsored')}</Badge>
             </span>
           ) : null}
+          <span className="absolute right-2 top-2">
+            <FavoriteToggle listingId={listing.id} initialFavorited={favorited} />
+          </span>
         </div>
 
         <div className="space-y-1.5 p-4">

@@ -1,66 +1,163 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Link } from '@/i18n/navigation';
+import { useRouter } from '@/i18n/navigation';
+import { useSearchParams } from 'next/navigation';
+import { apiFetch } from '@/lib/api-client';
+import type { ApiException } from '@/lib/api-client';
+import { useAuth } from '@/components/auth/auth-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
+import type { User } from '@/lib/types';
 
-const PHONE_PATTERN = /^(?:\+8801[3-9]\d{8}|01[3-9]\d{8})$/;
+const PHONE_RE = /^(?:\+8801[3-9]\d{8}|01[3-9]\d{8})$/;
+const OTP_RE = /^\d{6}$/;
+const RESEND_SECONDS = 60;
 
-/**
- * Presentation-only login shell for PROMPT 17. OTP request/verify is wired in
- * PROMPT 18 — this form validates the number and states the release notice.
- */
 export function LoginForm() {
-  const t = useTranslations('login');
-  const toast = useToast();
+  const t = useTranslations('auth');
+  const { login } = useAuth();
+  const router = useRouter();
+  const search = useSearchParams();
+  const { push } = useToast();
+
   const [phone, setPhone] = useState('');
+  const [otpId, setOtpId] = useState<string | null>(null);
+  const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const normalized = phone.replace(/[\s-]/g, '');
+  const next = search.get('next') ?? '/';
 
-    if (!PHONE_PATTERN.test(normalized)) {
+  function startTimer() {
+    setResendIn(RESEND_SECONDS);
+    const id = window.setInterval(() => {
+      setResendIn((s) => {
+        if (s <= 1) {
+          window.clearInterval(id);
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+  }
+
+  async function requestOtp(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!PHONE_RE.test(phone.trim())) {
       setError(t('phoneError'));
       return;
     }
+    setLoading(true);
+    try {
+      const res = await apiFetch<{ otpId: string; expiresAt: string }>('/auth/otp/request', {
+        method: 'POST',
+        body: JSON.stringify({ phone: phone.trim() }),
+        auth: false,
+      });
+      setOtpId(res.otpId);
+      startTimer();
+    } catch (err) {
+      const e = err as ApiException;
+      if (e.error.status === 429) push({ variant: 'error', title: t('rateLimited') });
+      else setError(e.error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
+  async function verifyOtp(e: React.FormEvent) {
+    e.preventDefault();
     setError(null);
-    toast.push({ title: t('title'), description: t('notice'), variant: 'info' });
-  };
+    if (!otpId || !OTP_RE.test(code)) {
+      setError(t('codeError'));
+      return;
+    }
+    setLoading(true);
+    try {
+      const deviceFp =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `web-${Date.now()}`;
+      const res = await apiFetch<{ accessToken: string; user: User }>('/auth/otp/verify', {
+        method: 'POST',
+        body: JSON.stringify({ otpId, code, deviceFp, platform: 'web' }),
+        auth: false,
+        credentials: 'include',
+      });
+      login(res.accessToken, res.user);
+      push({ variant: 'success', title: t('loggedOut') });
+      router.replace(next);
+    } catch (err) {
+      const e = err as ApiException;
+      if (e.error.code === 'otp_not_found') setError(t('otpNotFound'));
+      else if (e.error.code === 'otp_invalid') setError(t('invalidOtp'));
+      else if (e.error.status === 429) push({ variant: 'error', title: t('rateLimited') });
+      else setError(e.error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (otpId) {
+    return (
+      <form onSubmit={verifyOtp} className="space-y-4">
+        <h2 className="text-xl font-semibold">{t('verifyTitle')}</h2>
+        <p className="text-sm text-ink-600">{t('verifySubtitle', { phone, seconds: RESEND_SECONDS })}</p>
+        <Input
+          label={t('codeLabel')}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          placeholder={t('codePlaceholder')}
+          inputMode="numeric"
+          maxLength={6}
+          autoFocus
+          error={error ?? undefined}
+        />
+        <div className="flex items-center justify-between">
+          {resendIn > 0 ? (
+            <span className="text-xs text-ink-500">{t('resendIn', { seconds: resendIn })}</span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setOtpId(null);
+                setCode('');
+              }}
+              className="text-xs text-brand-700 underline"
+            >
+              {t('resend')}
+            </button>
+          )}
+          <Button type="submit" disabled={loading}>
+            {loading ? t('verifying') : t('verify')}
+          </Button>
+        </div>
+      </form>
+    );
+  }
 
   return (
-    <form onSubmit={submit} className="space-y-4" noValidate>
+    <form onSubmit={requestOtp} className="space-y-4">
+      <h2 className="text-xl font-semibold">{t('requestTitle')}</h2>
+      <p className="text-sm text-ink-600">{t('requestSubtitle')}</p>
       <Input
-        name="phone"
-        type="tel"
+        label={t('phoneLabel')}
+        value={phone}
+        onChange={(e) => setPhone(e.target.value)}
+        placeholder={t('phonePlaceholder')}
         inputMode="tel"
         autoComplete="tel"
-        label={t('phoneLabel')}
-        placeholder={t('phonePlaceholder')}
         hint={t('phoneHint')}
         error={error ?? undefined}
-        value={phone}
-        onChange={(event) => setPhone(event.target.value)}
       />
-      <Button type="submit" fullWidth>
-        {t('continue')}
+      <Button type="submit" disabled={loading} className="w-full">
+        {loading ? t('sending') : t('sendOtp')}
       </Button>
-      <p className="rounded-lg bg-surface-muted px-3 py-2 text-xs text-ink-600">{t('notice')}</p>
-      <p className="text-xs text-ink-500">
-        {t('consentPrefix')}{' '}
-        <Link href="/legal/terms" className="text-brand-700">
-          {t('terms')}
-        </Link>{' '}
-        {t('consentJoin')}{' '}
-        <Link href="/legal/privacy" className="text-brand-700">
-          {t('privacy')}
-        </Link>
-        .
-      </p>
     </form>
   );
 }

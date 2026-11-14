@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Gallery } from '@/components/listings/gallery';
 import { SellerCard } from '@/components/listings/seller-card';
 import { ContactCta } from '@/components/listings/contact-cta';
+import { FavoriteToggle } from '@/components/listings/favorite-toggle';
 import { MapEmbed } from '@/components/listings/map-embed';
 import { TranslatedErrorState } from '@/components/states/error-state';
 import { getListing, getPriceBaseline } from '@/lib/api';
@@ -133,7 +134,10 @@ export default async function ListingPage({
             {listing.boost.active ? (
               <Badge variant="warning">{t('listing.boosted')}</Badge>
             ) : null}
-            <h1 className="text-2xl sm:text-3xl">{listing.title}</h1>
+            <div className="flex items-start justify-between gap-3">
+              <h1 className="text-2xl sm:text-3xl">{listing.title}</h1>
+              <FavoriteToggle listingId={listing.id} />
+            </div>
             <p className="text-3xl font-semibold text-brand-800">
               {formatBdt(listing.price, activeLocale)}
             </p>

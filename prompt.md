@@ -46,7 +46,7 @@
 | 15 | Notifications & Jobs | 17 events, 12 queues, schedules | ☑ |
 | 16 | Audit, Platform & Ops APIs | hash chain, config, ops endpoints | ☑ |
 | 17 | Web Foundation & Public Pages | Next.js setup, SEO pages, i18n | ☑ |
-| 18 | Web Auth, Buyer & Seller Flows | verified flows, error UX | ☐ |
+| 18 | Web Auth, Buyer & Seller Flows | verified flows, error UX | ☑ |
 | 19 | Ops Console UI | KYC/moderation/appeals/audit screens | ☐ |
 | 20 | Mobile App (Expo) | parity with web, store readiness | ☐ |
 | 21 | Testing & Hardening | unit, integration, IDOR, E2E, load | ☐ |

@@ -1,6 +1,7 @@
 import { Link } from '@/i18n/navigation';
 import { SearchBar } from '@/components/layout/search-bar';
 import { LocaleSwitcher } from '@/components/layout/locale-switcher';
+import { AuthMenu } from '@/components/layout/auth-menu';
 import { categoryName, TOP_CATEGORIES } from '@/lib/categories';
 import { useTranslations } from 'next-intl';
 import type { Locale } from '@/lib/format';
@@ -38,9 +39,7 @@ export function SiteHeader({ locale }: { locale: Locale }) {
 
         <div className="ml-auto flex items-center gap-2 md:ml-0">
           <LocaleSwitcher />
-          <Link href="/login" className="text-sm font-medium text-brand-700 no-underline">
-            {t('nav.login')}
-          </Link>
+          <AuthMenu />
         </div>
       </div>
 

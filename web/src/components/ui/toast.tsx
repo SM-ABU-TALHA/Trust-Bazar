@@ -24,7 +24,7 @@ interface ToastItem extends ToastInput {
   id: number;
 }
 
-interface ToastContextValue {
+export interface ToastContextValue {
   push: (toast: ToastInput) => void;
 }
 
