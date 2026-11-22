@@ -102,7 +102,11 @@
     "degraded": "সার্চ সাময়িকভাবে সীমিত মোডে চলছে — কিছু ফলাফল অনুপস্থিত থাকতে পারে।",
     "prev": "পূর্ববর্তী",
     "next": "পরবর্তী",
-    "pageOf": "পৃষ্ঠা {page} / {total}"
+    "pageOf": "পৃষ্ঠা {page} / {total}",
+    "save": "এই সার্চটি সংরক্ষণ করুন",
+    "saved": "সার্চ সংরক্ষিত হয়েছে।",
+    "saveNeedsQuery": "সার্চ সংরক্ষণ করতে একটি কীওয়ার্ড দিন।",
+    "saveFailed": "সার্চটি সংরক্ষণ করা যায়নি।"
   },
   "listing": {
     "breadcrumbHome": "হোম",
@@ -231,6 +235,12 @@
     "changePhoneCurrent": "বর্তমান নম্বরের কোড",
     "changePhoneNew": "নতুন নম্বর",
     "changePhoneNewCode": "নতুন নম্বরের কোড",
+    "changePhoneBody": "বর্তমান ও নতুন নম্বর—দুটিতেই আলাদা OTP কোড দিয়ে যাচাই করুন।",
+    "changePhoneSendCodes": "যাচাই কোড পাঠান",
+    "changePhoneSubmit": "নম্বর পরিবর্তন করুন",
+    "changePhoneSuccess": "মোবাইল নম্বর পরিবর্তন হয়েছে।",
+    "changePhoneSame": "একটি ভিন্ন মোবাইল নম্বর দিন।",
+    "changePhoneBack": "তথ্য পরিবর্তন",
     "deleteTitle": "আমার অ্যাকাউন্ট মুছুন",
     "deleteBody": "এটি স্থায়ী। নিশ্চিত করতে আমরা OTP পাঠাবো। গ্রেস পিরিয়ডের মধ্যে বাতিল করতে পারবেন।",
     "deleteCta": "অ্যাকাউন্ট মুছুন",
@@ -393,7 +403,15 @@
     "submit": "জমা দিন",
     "empty": "কোনো সাপোর্ট টিকেট নেই।",
     "reply": "উত্তর",
-    "sendReply": "পাঠান"
+    "sendReply": "পাঠান",
+    "categories": {
+      "account": "অ্যাকাউন্ট",
+      "kyc": "যাচাইকরণ",
+      "payment": "পেমেন্ট",
+      "listing": "লিস্টিং",
+      "safety": "নিরাপত্তা",
+      "other": "অন্যান্য"
+    }
   },
   "error": {
     "unauthorized": "আবার লগ ইন করুন।",

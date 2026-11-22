@@ -1,4 +1,4 @@
-import { cookies } from 'next/headers';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { User } from './types';
 
@@ -25,24 +25,10 @@ export async function getServerUser(): Promise<User | null> {
   }
 }
 
-/** Exchange the httpOnly refresh cookie for a short-lived access token. */
+/** Read the access token exchanged once per page request by the Next.js proxy. */
 export async function getServerAccessToken(): Promise<string | null> {
-  const cookieStore = await cookies();
-  const refresh = cookieStore.get('tb_refresh')?.value;
-  if (!refresh) return null;
-
-  try {
-    const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
-      method: 'POST',
-      headers: { Cookie: `tb_refresh=${refresh}`, accept: 'application/json' },
-      cache: 'no-store',
-    });
-    if (!refreshRes.ok) return null;
-    const { data } = (await refreshRes.json()) as { data?: { accessToken?: string } };
-    return data?.accessToken ?? null;
-  } catch {
-    return null;
-  }
+  const requestHeaders = await headers();
+  return requestHeaders.get('x-tb-access-token');
 }
 
 /**

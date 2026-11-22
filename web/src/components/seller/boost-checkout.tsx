@@ -13,6 +13,11 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { formatBdt, type Locale } from '@/lib/format';
 import type { BoostPackage, PaymentInfo, SellerListing } from '@/lib/types';
 
+type CheckoutPayment = Pick<
+  PaymentInfo,
+  'state' | 'amount' | 'creditApplied' | 'gatewayUrl'
+> & { paymentId: string };
+
 interface BoostCheckoutClientProps {
   packages: BoostPackage[];
   listings: SellerListing[];
@@ -54,16 +59,20 @@ export function BoostCheckoutClient({
     setLoading(true);
     setStatus('pending');
 
-    const creditApplied = useCredits ? Math.min(balance, selectedPackage?.price ?? 0) : 0;
     const idempotencyKey =
       typeof crypto !== 'undefined' && 'randomUUID' in crypto
         ? crypto.randomUUID()
         : `boost-${Date.now()}`;
 
     try {
-      const payment = await apiFetch<PaymentInfo>('/boost/checkout', {
+      const payment = await apiFetch<CheckoutPayment>('/boost/checkout', {
         method: 'POST',
-        body: JSON.stringify({ listingId, packageId, creditApplied }),
+        body: JSON.stringify({
+          listingId,
+          packageId,
+          provider: 'bkash',
+          creditApply: useCredits,
+        }),
         idempotencyKey,
       });
 
@@ -81,7 +90,7 @@ export function BoostCheckoutClient({
       }
 
       // Poll payment status
-      await pollPayment(payment.id);
+      await pollPayment(payment.paymentId);
     } catch (err) {
       const e = err as ApiException;
       setStatus('idle');

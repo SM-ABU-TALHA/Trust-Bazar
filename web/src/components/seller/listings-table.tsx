@@ -37,7 +37,10 @@ export function ListingsTable({
         await apiFetch(`/listings/${listing.id}/renew`, { method: 'POST' });
         push({ variant: 'success', title: t('renewSuccess') });
       } else if (action === 'sold') {
-        await apiFetch(`/listings/${listing.id}/sold`, { method: 'POST' });
+        await apiFetch(`/listings/${listing.id}/sold`, {
+          method: 'POST',
+          body: JSON.stringify({ channel: 'inPerson' }),
+        });
         push({ variant: 'success', title: t('markSoldSuccess') });
       } else if (action === 'delist') {
         await apiFetch(`/listings/${listing.id}`, { method: 'DELETE' });

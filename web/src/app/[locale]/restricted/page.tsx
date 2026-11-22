@@ -41,8 +41,8 @@ export default async function RestrictedPage({
   const { state } = user.enforcement;
   if (state === 'none') redirect('/');
 
-  const suspendedUntilLabel = user.enforcement.suspendedUntil
-    ? formatDate(user.enforcement.suspendedUntil, loc)
+  const untilLabel = user.enforcement.until
+    ? formatDate(user.enforcement.until, loc)
     : null;
 
   const canAppeal = state === 'suspended' || state === 'banned';
@@ -54,8 +54,9 @@ export default async function RestrictedPage({
         <div className="mt-5">
           <AppealForm
             state={state}
-            reason={user.enforcement.reason}
-            suspendedUntilLabel={suspendedUntilLabel}
+            referenceId={user.id}
+            reasonCode={user.enforcement.reasonCode}
+            untilLabel={untilLabel}
             canAppeal={canAppeal}
           />
         </div>

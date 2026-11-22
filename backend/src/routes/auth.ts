@@ -170,8 +170,9 @@ function readRefreshToken(req: Request): string | undefined {
 }
 
 /**
- * httpOnly cookie scoped to the auth endpoints. `.trustbazar.com` only in
- * production — browsers on localhost reject a cross-site parent domain.
+ * httpOnly cookie available to the Next.js proxy for SSR token exchange.
+ * `.trustbazar.com` only in production — browsers on localhost reject a
+ * cross-site parent domain.
  */
 function refreshCookieOptions(config: Config): CookieOptions {
   const domain = config.COOKIE_DOMAIN;
@@ -182,7 +183,7 @@ function refreshCookieOptions(config: Config): CookieOptions {
     httpOnly: true,
     secure: config.NODE_ENV === 'production',
     sameSite: 'lax',
-    path: '/api/v1/auth',
+    path: '/',
     ...(useDomain ? { domain } : {}),
     maxAge: REFRESH_TTL_SEC * 1000,
   };

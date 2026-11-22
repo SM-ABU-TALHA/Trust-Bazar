@@ -20,16 +20,16 @@ export default async function SellerBoostPage({
   setRequestLocale(locale);
   await requireUser();
 
-  const [packages, listings, credits] = await Promise.all([
+  const [packages, listingsResponse, credits] = await Promise.all([
     serverApiFetch<BoostPackage[]>('/boost/packages'),
-    serverApiFetch<SellerListing[]>('/me/listings?limit=100'),
+    serverApiFetch<{ items: SellerListing[] }>('/me/listings?limit=100'),
     serverApiFetch<CreditsResponse>('/me/credits'),
   ]);
 
   return (
     <BoostCheckoutClient
       packages={packages}
-      listings={listings}
+      listings={listingsResponse.items}
       balance={credits.balance}
       locale={locale as Locale}
     />

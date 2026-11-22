@@ -57,6 +57,7 @@ export const operatorAccountSchema = new Schema(
       required: true,
     },
     totpSecretEnc: { type: String, required: true },
+    passwordHash: String,
     ipAllowlist: { type: [String], default: [] },
     active: { type: Boolean, default: true },
     lastLoginAt: { type: Date, default: null },

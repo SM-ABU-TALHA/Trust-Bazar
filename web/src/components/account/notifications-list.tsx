@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, apiFetchWithMeta } from '@/lib/api-client';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
@@ -22,9 +22,9 @@ export function NotificationsList() {
 
   const load = () => {
     setItems(null);
-    apiFetch<{ items: NotificationItem[]; meta: { unread: number } }>('/notifications?limit=20')
+    apiFetchWithMeta<NotificationItem[], { unread: number }>('/notifications?limit=20')
       .then((res) => {
-        setItems(res.items);
+        setItems(res.data);
         setUnread(res.meta?.unread ?? 0);
       })
       .catch(() => setItems([]));

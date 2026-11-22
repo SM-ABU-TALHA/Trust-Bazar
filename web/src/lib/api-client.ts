@@ -53,6 +53,14 @@ export interface ClientOptions extends RequestInit {
 }
 
 export async function apiFetch<T>(path: string, options: ClientOptions = {}): Promise<T> {
+  const { data } = await apiFetchWithMeta<T>(path, options);
+  return data;
+}
+
+export async function apiFetchWithMeta<T, M = unknown>(
+  path: string,
+  options: ClientOptions = {},
+): Promise<{ data: T; meta?: M }> {
   const { auth = true, idempotencyKey, ...init } = options;
   const headers = new Headers(init.headers);
 
@@ -92,30 +100,42 @@ export async function apiFetch<T>(path: string, options: ClientOptions = {}): Pr
     }
   }
 
-  return handleResponse<T>(res);
+  return handleResponse<T, M>(res);
 }
 
-async function handleResponse<T>(res: Response): Promise<T> {
+interface ApiEnvelope<T, M> {
+  data?: T;
+  meta?: M;
+  error?: ApiError;
+  code?: string;
+  message?: string;
+  fields?: ApiError['fields'];
+}
+
+async function handleResponse<T, M>(
+  res: Response,
+): Promise<{ data: T; meta?: M }> {
   const text = await res.text();
-  let body: { data?: T; error?: ApiError; code?: string; message?: string; fields?: ApiError['fields'] } | null =
-    null;
+  let body: ApiEnvelope<T, M> | null = null;
   try {
-    body = text ? (JSON.parse(text) as typeof body) : null;
+    body = text ? (JSON.parse(text) as ApiEnvelope<T, M>) : null;
   } catch {
     body = null;
   }
 
   if (res.ok) {
-    return ((body as { data?: T } | null)?.data as T) ?? (null as unknown as T);
+    return {
+      data: (body?.data as T) ?? (null as unknown as T),
+      meta: body?.meta,
+    };
   }
 
-  const error = (body as { error?: ApiError } | null)?.error;
-  const fallback = body as { code?: string; message?: string; fields?: ApiError['fields'] } | null;
+  const error = body?.error;
   throw new ApiException({
     status: res.status,
-    code: error?.code ?? fallback?.code ?? 'error',
-    message: error?.message ?? fallback?.message ?? 'Request failed',
-    fields: error?.fields ?? fallback?.fields,
+    code: error?.code ?? body?.code ?? 'error',
+    message: error?.message ?? body?.message ?? 'Request failed',
+    fields: error?.fields ?? body?.fields,
     retryAfter: res.headers.has('Retry-After')
       ? Number(res.headers.get('Retry-After'))
       : undefined,

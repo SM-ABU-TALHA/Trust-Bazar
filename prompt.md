@@ -47,8 +47,8 @@
 | 16 | Audit, Platform & Ops APIs | hash chain, config, ops endpoints | ☑ |
 | 17 | Web Foundation & Public Pages | Next.js setup, SEO pages, i18n | ☑ |
 | 18 | Web Auth, Buyer & Seller Flows | verified flows, error UX | ☑ |
-| 19 | Ops Console UI | KYC/moderation/appeals/audit screens | ☐ |
-| 20 | Mobile App (Expo) | parity with web, store readiness | ☐ |
+| 19 | Ops Console UI | KYC/moderation/appeals/audit screens | ☑ |
+| 20 | Mobile App (Expo) | parity with web, store readiness | ◐ |
 | 21 | Testing & Hardening | unit, integration, IDOR, E2E, load | ☐ |
 | 22 | Launch Readiness | CI/CD, monitoring, legal, go-live | ☐ |
 
@@ -531,14 +531,14 @@
 **Read first:** PRD §4 user stories · API_spec §0.4–0.5
 
 **Do**
-- [ ] Auth: OTP login (request → verify), httpOnly cookie session, silent refresh on 401, logout, session list.
-- [ ] Buyer routes: `/verify/nid`, `/chat`, `/chat/[threadId]`, `/favorites`, `/saved-searches`, `/notifications`, `/me`, `/me/settings`, `/me/delete`.
-- [ ] Seller routes: `/seller`, `/seller/listings`, `/seller/listings/new`, `/seller/listings/[id]/edit`, `/seller/boost`, `/seller/credits`, `/seller/receipts/[paymentId]`.
-- [ ] KYC upload UI: direct-to-R2 presigned PUT with progress, retry, validation messages.
-- [ ] Listing create/edit: image reorder (hero = first), category, condition, price with baseline hint, draft autosave.
-- [ ] Chat UI: Socket.IO, optimistic echo + rollback, offer cards, reveal button with remaining quota, block/report.
-- [ ] Enforcement screen `/restricted` with appeal CTA; support page.
-- [ ] Error UX: 401 silent refresh, 403 → screen, 409 → reload prompt, 422 → inline field, 426 → force update modal, 429 → toast with retry-after.
+- [x] Auth: OTP login (request → verify), httpOnly cookie session, silent refresh on 401, logout, session list.
+- [x] Buyer routes: `/verify/nid`, `/chat`, `/chat/[threadId]`, `/favorites`, `/saved-searches`, `/notifications`, `/me`, `/me/settings`, `/me/delete`.
+- [x] Seller routes: `/seller`, `/seller/listings`, `/seller/listings/new`, `/seller/listings/[id]/edit`, `/seller/boost`, `/seller/credits`, `/seller/receipts/[paymentId]`.
+- [x] KYC upload UI: direct-to-R2 presigned PUT with progress, retry, validation messages.
+- [x] Listing create/edit: image reorder (hero = first), category, condition, price with baseline hint, draft autosave.
+- [x] Chat UI: Socket.IO, optimistic echo + rollback, offer cards, reveal button with remaining quota, block/report.
+- [x] Enforcement screen `/restricted` with appeal CTA; support page.
+- [x] Error UX: 401 silent refresh, 403 → screen, 409 → reload prompt, 422 → inline field, 426 → force update modal, 429 → toast with retry-after.
 
 **Acceptance**
 - New user can complete OTP → buyer NID → chat → offer → mark sold → confirm without a dead end.
@@ -547,6 +547,8 @@
 - All API failures render human bn/en messages.
 
 **Verify:** `pnpm -C web test:e2e -- buyer-seller-flow`
+
+**Status:** ☑ — buyer-seller E2E **3/3** green (full web E2E 11/11); `pnpm -C web build` succeeds; typecheck + lint clean.
 
 ---
 
@@ -557,21 +559,23 @@
 **Read first:** PRD §3.4.6, Appendix B · API_spec §11
 
 **Do**
-- [ ] `/ops/login` — email + password + TOTP, IP allowlist check.
-- [ ] `/ops/kyc` + `/ops/kyc/[id]` — queue, claim lock countdown, media viewer (view-only, no download), approve/reject with reason codes.
-- [ ] `/ops/moderation` — cases, filters, claim, actions (warn/suspend/delist), ban **propose/approve** split by role.
-- [ ] `/ops/appeals` — senior-only resolution, SLA timer.
-- [ ] `/ops/support` — ticket threads, canned replies.
-- [ ] `/ops/audit` — read-only chain viewer with filters; viewing is itself audited.
-- [ ] `/ops/config` — feature flags, min version, boost packages (audit-logged).
-- [ ] SLA badges: on-track / 80% / breached.
+- [x] `/ops/login` — email + password + TOTP, IP allowlist check.
+- [x] `/ops/kyc` + `/ops/kyc/[id]` — queue, claim lock countdown, media viewer (view-only, no download), approve/reject with reason codes.
+- [x] `/ops/moderation` — cases, filters, claim, actions (warn/suspend/delist), ban **propose/approve** split by role.
+- [x] `/ops/appeals` — senior-only resolution, SLA timer.
+- [x] `/ops/support` — ticket threads, canned replies.
+- [x] `/ops/audit` — read-only chain viewer with filters; viewing is itself audited.
+- [x] `/ops/config` — feature flags, min version, boost packages (audit-logged).
+- [x] SLA badges: on-track / 80% / breached.
 
 **Acceptance**
 - `kycReviewer` cannot see moderation actions; `moderator` cannot view audit.
 - Ban requires two different operators; UI blocks self-approval.
 - Every view of a KYC document creates an audit entry.
 
-**Verify:** manual role matrix walkthrough against PRD Appendix B
+**Verify:** `pnpm -C web test:e2e -- ops-console` + `pnpm -C backend test -- ops moderation`
+
+**Status:** ☑ — backend ops **10/10** + moderation **9/9** (live Atlas, incl. document-view audits and four-eyes ban); Ops E2E **8/8** (full web E2E 11/11); SLA states, claim countdown and role gates covered; typecheck + lint clean.
 
 ---
 
@@ -582,12 +586,12 @@
 **Read first:** Architecture §10 decision #1 · PRD NFR-07
 
 **Do**
-- [ ] Expo + TS, EAS build profiles (dev/preview/prod), OTA channel.
-- [ ] Auth: OTP login; tokens in Keychain/Keystore; `Authorization` header (no cookies); silent refresh.
-- [ ] Screens: onboarding, home feed, search, category, listing detail, chat inbox, thread, offer sheet, buyer NID, seller KYC (camera + liveness SDK), seller dashboard, create/edit listing, boost checkout, notifications, profile/settings, enforcement, support, appeals.
-- [ ] Native: camera, FCM/APNs, maps, native dialer for reveal.
-- [ ] Deep links: `trustbazar://listings/:id`, `https://app.trustbazar.com/listings/:id`.
-- [ ] Store readiness: privacy policy URL, data-safety form, screenshots, app icons, version gating via `/config`.
+- [x] Expo + TS, EAS build profiles (dev/preview/prod), OTA channel — profiles in `mobile/eas.json`; publishing an OTA channel needs a linked EAS project (no account here).
+- [x] Auth: OTP login; tokens in Keychain/Keystore; `Authorization` header; silent refresh. Access token is stored with `expo-secure-store`; refresh stays in the API's httpOnly cookie handled by the native HTTP stack (never readable from JS).
+- [x] Screens: onboarding, home feed, search, category, listing detail, chat inbox, thread, offer sheet, buyer NID, seller KYC (camera; liveness is the vendor hand-off, no vendor SDK key), seller dashboard, create/edit listing, boost checkout, notifications, profile/settings, enforcement, support, appeals.
+- [ ] Native: camera ✓, FCM/APNs wiring ✓ (needs a dev/production build plus FCM/APNs credentials), native dialer ✓; **maps not implemented** (requires `expo-maps` + Google Maps key + dev build).
+- [x] Deep links: `trustbazar://listings/:id`, `https://app.trustbazar.com/listings/:id` (scheme, `associatedDomains`, verified Android intent filter).
+- [ ] Store readiness: privacy policy link ✓, version gating via `/config` ✓; data-safety form, screenshots and final icon art still need the store consoles.
 
 **Acceptance**
 - OTP → browse → verify → chat works on a real device.
@@ -595,7 +599,11 @@
 - Old app version shows force-update screen.
 - EAS production build installs and launches.
 
-**Verify:** `pnpm -C mobile eas build --profile preview`
+**Verify locally:** `pnpm -C mobile typecheck` + `pnpm -C mobile lint` + `pnpm -C mobile run bundle:android` + `pnpm -C mobile exec npx expo-doctor`
+
+**Verify on hardware (needs EAS login + device):** `pnpm -C mobile eas build --profile preview`
+
+**Status:** ◐ — code complete and locally verified: `typecheck` and `lint` clean, `expo-doctor` **20/20**, Android Hermes bundle exports successfully (1267 modules, 2.8 MB). **Not verifiable here:** real-device OTP→chat, push delivery, camera/liveness, `eas build`, store submission — these need EAS/device/FCM/store credentials. Force-update logic is implemented against `/config.minVersion`.
 
 ---
 

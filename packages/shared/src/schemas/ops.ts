@@ -41,23 +41,36 @@ export const appealDecisionSchema = z.object({
 });
 export type AppealDecisionInput = z.infer<typeof appealDecisionSchema>;
 
+export const boostPackageSchema = z.object({
+  id: z.string().trim().min(1, 'too_short').max(40, 'too_long'),
+  name: z.string().trim().min(1, 'too_short').max(120, 'too_long'),
+  durationDays: z.number().int().positive(),
+  priceBdt: z.number().int().positive(),
+  placement: z.enum(['category', 'search', 'home']),
+  active: z.boolean(),
+});
+export type BoostPackageInput = z.infer<typeof boostPackageSchema>;
+
 export const configUpdateSchema = z
   .object({
     minVersion: z.record(z.enum(PLATFORMS), z.string().max(20)).optional(),
     featureFlags: z.record(z.string(), z.boolean()).optional(),
     geoLaunch: z.array(districtSchema).optional(),
+    boostPackages: z.array(boostPackageSchema).optional(),
   })
   .refine(
     (value) =>
       value.minVersion !== undefined ||
       value.featureFlags !== undefined ||
-      value.geoLaunch !== undefined,
+      value.geoLaunch !== undefined ||
+      value.boostPackages !== undefined,
     { message: 'nothing_to_update' },
   );
 export type ConfigUpdateInput = z.infer<typeof configUpdateSchema>;
 
 export const opsLoginSchema = z.object({
   email: z.string().trim().toLowerCase().email('invalid_email').max(120),
+  password: z.string().min(8, 'too_short').max(128, 'too_long'),
   totp: z
     .string()
     .trim()

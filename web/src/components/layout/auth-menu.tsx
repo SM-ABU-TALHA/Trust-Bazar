@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { useAuth } from '@/components/auth/auth-provider';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetchWithMeta } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 
 export function AuthMenu() {
@@ -18,7 +18,7 @@ export function AuthMenu() {
     let active = true;
     (async () => {
       try {
-        const res = await apiFetch<{ items: unknown[]; meta: { unread: number } }>('/notifications?limit=1');
+        const res = await apiFetchWithMeta<unknown[], { unread: number }>('/notifications?limit=1');
         if (active) setUnread(res.meta?.unread ?? 0);
       } catch {
         /* ignore */

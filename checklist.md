@@ -48,7 +48,7 @@
 ## Verification
 - ☑ `pnpm typecheck` clean; `pnpm lint` clean; shared tests 22/22
 - ☑ New suites: payments 11/11, moderation 9/9, notifications 10/10, ops 10/10
-- ☑ Full backend suite 141/141 green (14 files)
+- ☑ Full backend suite 151/151 green (15 files)
 - ☑ `migrate.ts` run twice → `0 created` on the second run
 - ☑ Docs synced: `API_spec.md` v1.5 §13.6, `database.md` v2.0, `prompt.md` rows 13–16 ☑
 
@@ -76,7 +76,7 @@
 - ☑ `pnpm -C web build` succeeds with the backend down (soft-fail fetch paths)
 - ☑ Live check (temp demo listing, removed afterwards): `/bn/listings/<id>` view-source has title + ৳, bn/en differ, cookie set on `/`, category/search/sitemap/robots 200
 - ☑ Lighthouse SEO **100** (mobile + desktop) on `/bn/listings/<id>`
-- ☑ Root regression: `pnpm typecheck` + `pnpm lint` clean; backend 141/141 (auth suite re-run once after a transient DNS `ESERVFAIL`)
+- ☑ Root regression: `pnpm typecheck` + `pnpm lint` clean; backend 151/151 (auth suite re-run once after a transient DNS `ESERVFAIL`)
 - ☑ `.env.example` web vars (`API_BASE_URL`, `NEXT_PUBLIC_SITE_URL`, `WEB_PORT`); `API_spec.md` unchanged
 
 ## PROMPT 18 — Web Auth, Buyer & Seller Flows
@@ -92,4 +92,28 @@
 - ☑ `pnpm -C web lint` → clean
 - ☑ `pnpm -C web build` → all routes compiled
 - ☑ No token in `localStorage`; suspended account sees `/restricted`; all API failures render human bn/en messages
+- ☑ Playwright buyer-seller E2E **3/3** green (full web E2E 11/11); force-update modal aligned via `NEXT_PUBLIC_APP_VERSION` in the test server
+
+## PROMPT 19 — Ops Console UI
+- ☑ `/ops/login`: email + password + TOTP, 15-minute memory-only bearer token (no cookie/localStorage), server-enforced IP allowlist
+- ☑ `/ops/kyc` + `/ops/kyc/[id]`: queue, 5-minute claim countdown, view-only documents with no download controls, approve/reject reason codes
+- ☑ `/ops/moderation`: filters, claims, dismiss/warn/suspend/delist, four-eyes ban propose/approve (self-approval blocked in UI and API)
+- ☑ `/ops/appeals`: senior-only decisions with SLA timer; `/ops/support`: ticket threads + editable canned replies
+- ☑ `/ops/audit`: read-only hash-chain viewer with filters; access itself is audited (superadmin-only)
+- ☑ `/ops/config`: feature flags, min versions, boost packages, before/after audit + config cache invalidation
+- ☑ SLA badges on-track / 80% / breached; role-aware nav (`kycReviewer` / `moderator` / `seniorModerator` / `superadmin`)
+- ☑ Every KYC document view writes a `kyc.document_view` audit event, including the null-slot fallback
+- ☑ Verification: backend ops **10/10** + moderation **9/9** (live Atlas), full backend **151/151**, Ops E2E **8/8**, full web E2E **11/11**
+
+## PROMPT 20 — Mobile App (Expo)
+- ☑ `mobile/` Expo SDK 58 + TypeScript workspace, Expo Router (typed routes), Metro pnpm-monorepo resolver, ESLint
+- ☑ EAS profiles dev/preview/prod + channels (`mobile/eas.json`); OTA publishing needs a linked EAS project
+- ☑ OTP login: phone → `/auth/otp/request` → `/auth/otp/verify`; access token in `expo-secure-store`, silent refresh via the native httpOnly cookie jar
+- ☑ Screens: onboarding, home feed, search, category, listing detail, chat inbox/thread, offer modal, buyer NID + seller KYC, seller dashboard, create/edit listing, boost checkout, notifications, profile/settings, enforcement, support, appeals
+- ☑ Native: image picker + camera capture (KYC selfie, listing photos), push token registration (`/notifications/device-token`), `tel:` dialer after phone reveal
+- ☑ Deep links: `trustbazar://listings/:id`, `https://app.trustbazar.com/listings/:id` (associated domains + verified intent filter)
+- ◐ Store readiness: privacy-policy link and `/config` force-update gate done; data-safety form, screenshots, final icon art pending store console
+- ✗ Maps view not implemented (needs `expo-maps` + Google Maps key + dev build)
+- ☑ Verification: typecheck + lint clean, `expo-doctor` 20/20, Android Hermes export succeeds (1267 modules, 2.8 MB)
+- ◐ Not verifiable here: real-device OTP→chat, push receipt, camera/liveness, `eas build`, store submission
 

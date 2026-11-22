@@ -11,12 +11,19 @@ type EnforcementState = 'warned' | 'suspended' | 'banned';
 
 interface AppealFormProps {
   state: EnforcementState;
-  reason?: string | null;
-  suspendedUntilLabel?: string | null;
+  referenceId: string;
+  reasonCode?: string | null;
+  untilLabel?: string | null;
   canAppeal?: boolean;
 }
 
-export function AppealForm({ state, reason, suspendedUntilLabel, canAppeal = true }: AppealFormProps) {
+export function AppealForm({
+  state,
+  referenceId,
+  reasonCode,
+  untilLabel,
+  canAppeal = true,
+}: AppealFormProps) {
   const t = useTranslations('enforcement');
   const te = useTranslations('error');
   const { push } = useToast();
@@ -29,12 +36,13 @@ export function AppealForm({ state, reason, suspendedUntilLabel, canAppeal = tru
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!appealReason.trim()) return;
+    const message = appealReason.trim();
+    if (message.length < 10) return;
     setSubmitting(true);
     try {
       await apiFetch('/appeals', {
         method: 'POST',
-        body: JSON.stringify({ reason: appealReason.trim() }),
+        body: JSON.stringify({ type: 'enforcement', referenceId, message }),
       });
       setSubmitted(true);
       push({ variant: 'success', title: t('appealSubmitted') });
@@ -55,14 +63,14 @@ export function AppealForm({ state, reason, suspendedUntilLabel, canAppeal = tru
         <p className="text-sm text-ink-700">{t('warnedBody')}</p>
       ) : state === 'suspended' ? (
         <p className="text-sm text-ink-700">
-          {t('suspendedBody', { date: suspendedUntilLabel ?? '—' })}
+          {t('suspendedBody', { date: untilLabel ?? '—' })}
         </p>
       ) : (
         <p className="text-sm text-ink-700">{t('bannedBody')}</p>
       )}
 
-      {reason ? (
-        <div className="rounded-lg bg-ink-50 px-4 py-3 text-sm text-ink-700">{reason}</div>
+      {reasonCode ? (
+        <div className="rounded-lg bg-ink-50 px-4 py-3 text-sm text-ink-700">{reasonCode}</div>
       ) : null}
 
       {showAppeal ? (
@@ -72,6 +80,8 @@ export function AppealForm({ state, reason, suspendedUntilLabel, canAppeal = tru
             value={appealReason}
             onChange={(e) => setAppealReason(e.target.value)}
             rows={5}
+            minLength={10}
+            maxLength={2000}
             required
             className="w-full rounded-lg border border-ink-300 bg-surface px-3 py-2.5 text-base text-ink-900 placeholder:text-ink-400 focus:border-brand-600 focus:outline-none"
           />

@@ -35,8 +35,14 @@ interface CaseDoc {
   claimedBy?: Types.ObjectId | null;
   lockUntil?: Date | null;
   slaDue: Date;
+  createdAt?: Date;
   action?: string | null;
-  pendingBan?: { proposedBy?: Types.ObjectId | null; reasonCode?: string | null };
+  reasonCode?: string | null;
+  pendingBan?: {
+    proposedBy?: Types.ObjectId | null;
+    reasonCode?: string | null;
+    proposedAt?: Date | null;
+  };
   banApprovals?: { by: Types.ObjectId; at: Date }[];
 }
 
@@ -50,6 +56,9 @@ interface AppealDoc {
   outcome?: string | null;
   slaDue: Date;
   resolutionNote?: string | null;
+  resolvedBy?: Types.ObjectId | null;
+  resolvedAt?: Date | null;
+  createdAt?: Date;
 }
 
 interface TicketDoc {
@@ -59,6 +68,8 @@ interface TicketDoc {
   status: string;
   messages: { _id: Types.ObjectId; authorType: string; body: string; at: Date }[];
   slaDue: Date;
+  lastReplyAt?: Date | null;
+  createdAt?: Date;
 }
 
 interface UserDoc {
@@ -219,6 +230,16 @@ export class ModerationService {
       id: String(doc._id),
       source: doc.source,
       status: doc.status,
+      createdAt: doc.createdAt ?? null,
+      action: doc.action ?? null,
+      reasonCode: doc.reasonCode ?? null,
+      pendingBan: doc.pendingBan
+        ? {
+            proposedBy: doc.pendingBan.proposedBy ? String(doc.pendingBan.proposedBy) : null,
+            reasonCode: doc.pendingBan.reasonCode ?? null,
+            proposedAt: doc.pendingBan.proposedAt ?? null,
+          }
+        : null,
       slaDue: doc.slaDue,
       slaState: doc.slaDue.getTime() < Date.now() ? 'breached' : 'ok',
       claimedBy: doc.claimedBy ? String(doc.claimedBy) : null,
@@ -564,7 +585,13 @@ export class ModerationService {
         id: String(doc._id),
         userId: String(doc.userId),
         type: doc.type,
+        body: doc.body,
         status: doc.status,
+        outcome: doc.outcome ?? null,
+        resolution: doc.resolutionNote ?? null,
+        resolvedBy: doc.resolvedBy ? String(doc.resolvedBy) : null,
+        resolvedAt: doc.resolvedAt ?? null,
+        createdAt: doc.createdAt ?? null,
         slaDue: doc.slaDue,
         slaState: doc.slaDue.getTime() < Date.now() ? 'breached' : 'ok',
       };
@@ -735,6 +762,14 @@ export class ModerationService {
         userId: String(doc.userId),
         subject: doc.subject,
         status: doc.status,
+        messages: doc.messages.map((message) => ({
+          id: String(message._id),
+          authorType: message.authorType,
+          body: message.body,
+          at: message.at,
+        })),
+        createdAt: doc.createdAt ?? null,
+        lastReplyAt: doc.lastReplyAt ?? null,
         slaDue: doc.slaDue,
       };
     });

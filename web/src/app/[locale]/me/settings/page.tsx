@@ -14,11 +14,11 @@ export default async function SettingsPage({
   setRequestLocale(locale);
   const user = await requireUser();
 
-  const sessions = await serverFetch<{ items: Session[] }>('/auth/sessions');
+  const sessions = await serverFetch<Session[]>('/auth/sessions');
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <SettingsForm user={user} sessions={sessions?.items ?? []} />
+      <SettingsForm user={user} sessions={sessions ?? []} />
     </div>
   );
 }

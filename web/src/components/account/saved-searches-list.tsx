@@ -23,8 +23,8 @@ export function SavedSearchesList() {
 
   const load = () => {
     setItems(null);
-    apiFetch<{ items: SavedSearch[] }>('/me/saved-searches')
-      .then((res) => setItems(res.items))
+    apiFetch<SavedSearch[]>('/me/saved-searches')
+      .then((res) => setItems(res))
       .catch(() => setItems([]));
   };
 

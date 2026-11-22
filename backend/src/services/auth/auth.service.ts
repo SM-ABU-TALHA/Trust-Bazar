@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
 import type { ChangePhoneInput, VerifyOtpInput } from '@trust/shared/schemas';
 import type { Config } from '../../config/index.js';
-import { sha256 } from '../../lib/crypto.js';
+import { decryptPii, encryptPii, sha256 } from '../../lib/crypto.js';
 import { err } from '../../lib/errors.js';
 import type { KvStore } from '../../lib/kv.js';
 import type { SmsSender } from '../../lib/sms.js';
@@ -22,6 +22,7 @@ import {
 const SESSION_LIMIT = 3;
 const STEP_UP_ROLES = new Set(['verifiedBuyer', 'seller']);
 const RECOVERY_TTL_SEC = 24 * 60 * 60;
+const REFRESH_REPLAY_GRACE_MS = 10_000;
 
 interface UserDoc {
   _id: Types.ObjectId;
@@ -64,6 +65,32 @@ export interface SessionView {
   lastUsedAt: Date;
   issuedAt: Date;
   current: boolean;
+}
+
+interface StoredRefreshResult {
+  accessToken: string;
+  expiresInSec: number;
+  refreshToken: string;
+  refreshExpiresAt: string;
+}
+
+function replayRotatedResult(
+  session: SessionRecord,
+  tokenHash: string,
+  encryptionKey: string,
+): RefreshResult | null {
+  const rotation = session.refreshRotation;
+  if (!rotation || rotation.graceUntil.getTime() <= Date.now()) return null;
+  if (session.refreshTokenHash !== tokenHash && rotation.previousHash !== tokenHash) return null;
+
+  const stored = JSON.parse(
+    decryptPii(rotation.resultEnc, encryptionKey),
+  ) as StoredRefreshResult;
+  if (hashRefreshToken(stored.refreshToken) !== session.refreshTokenHash) {
+    throw new Error('Stored refresh rotation does not match the active session');
+  }
+
+  return { ...stored, refreshExpiresAt: new Date(stored.refreshExpiresAt) };
 }
 
 /** Login, refresh rotation, session registry, phone change, recovery hand-off. */
@@ -144,6 +171,7 @@ export class AuthService {
   async refresh(token: string, context: { ip?: string }): Promise<RefreshResult> {
     const { config, repos } = this.deps;
     const { sub, sid } = await verifyRefreshToken(config, token);
+    const tokenHash = hashRefreshToken(token);
 
     const user = (await repos.users.findById(sub)) as UserDoc | null;
     if (!user) throw err.tokenRevoked('Session no longer exists');
@@ -152,40 +180,86 @@ export class AuthService {
     const session = (user.sessions ?? []).find((entry) => entry.id === sid);
     if (!session) throw err.tokenRevoked('Session revoked');
 
-    if (session.refreshTokenHash !== hashRefreshToken(token)) {
-      // Reuse of a rotated token = theft/SIM-swap signal → kill every session.
-      await repos.users.raw.updateOne({ _id: user._id }, { $set: { sessions: [] } });
-      await this.recordSecurityEvent(sub, 'refreshReuse', { sessionId: sid, ip: context.ip });
-      await this.sendSecurityAlert(
-        user.phone,
-        'Trust Bazar security alert: a session was revoked. If this was not you, contact support.',
-      );
-      throw err.tokenRevoked('Refresh token reuse detected — all sessions revoked');
+    const replay = replayRotatedResult(session, tokenHash, config.ENCRYPTION_KEY);
+    if (replay) return replay;
+    if (session.refreshTokenHash !== tokenHash) {
+      return this.rejectRefreshReuse(user, sid, context);
     }
 
     const now = new Date();
     const expiresAt = new Date(now.getTime() + REFRESH_TTL_SEC * 1000);
     const rotated = await signRefreshToken(config, sub, sid, expiresAt);
-
-    await repos.users.raw.updateOne(
-      { _id: user._id, 'sessions.id': sid },
-      {
-        $set: {
-          'sessions.$.refreshTokenHash': hashRefreshToken(rotated),
-          'sessions.$.lastUsedAt': now,
-          'sessions.$.expiresAt': expiresAt,
-        },
-      },
-    );
-
-    const updated: SessionRecord = { ...session, lastUsedAt: now, expiresAt };
-
-    return {
+    const rotatedHash = hashRefreshToken(rotated);
+    const updated: SessionRecord = {
+      ...session,
+      refreshTokenHash: rotatedHash,
+      lastUsedAt: now,
+      expiresAt,
+    };
+    const result: RefreshResult = {
       accessToken: await signAccessToken(config, toSessionUser(user), updated),
       expiresInSec: ACCESS_TTL_SEC,
       refreshToken: rotated,
       refreshExpiresAt: expiresAt,
     };
+    const stored: StoredRefreshResult = {
+      ...result,
+      refreshExpiresAt: expiresAt.toISOString(),
+    };
+
+    // Only the caller holding the current hash may rotate this session.
+    const update = await repos.users.raw.updateOne(
+      {
+        _id: user._id,
+        sessions: { $elemMatch: { id: sid, refreshTokenHash: tokenHash } },
+      },
+      {
+        $set: {
+          'sessions.$.refreshTokenHash': rotatedHash,
+          'sessions.$.refreshRotation': {
+            previousHash: tokenHash,
+            resultEnc: encryptPii(JSON.stringify(stored), config.ENCRYPTION_KEY),
+            graceUntil: new Date(now.getTime() + REFRESH_REPLAY_GRACE_MS),
+          },
+          'sessions.$.lastUsedAt': now,
+          'sessions.$.expiresAt': expiresAt,
+        },
+      },
+    );
+    if (update.matchedCount === 1) return result;
+
+    // A concurrent winner stores its result atomically with the rotated hash.
+    const latestUser = (await repos.users.findById(sub)) as UserDoc | null;
+    if (!latestUser) throw err.tokenRevoked('Session no longer exists');
+    this.assertNotBanned(latestUser);
+    const latestSession = (latestUser.sessions ?? []).find((entry) => entry.id === sid);
+    if (!latestSession) throw err.tokenRevoked('Session revoked');
+    const concurrentReplay = replayRotatedResult(
+      latestSession,
+      tokenHash,
+      config.ENCRYPTION_KEY,
+    );
+    if (concurrentReplay) return concurrentReplay;
+
+    return this.rejectRefreshReuse(latestUser, sid, context);
+  }
+
+  private async rejectRefreshReuse(
+    user: UserDoc,
+    sessionId: string,
+    context: { ip?: string },
+  ): Promise<never> {
+    // Reuse outside the short replay window = theft/SIM-swap signal.
+    await this.deps.repos.users.raw.updateOne({ _id: user._id }, { $set: { sessions: [] } });
+    await this.recordSecurityEvent(user._id.toString(), 'refreshReuse', {
+      sessionId,
+      ip: context.ip,
+    });
+    await this.sendSecurityAlert(
+      user.phone,
+      'Trust Bazar security alert: a session was revoked. If this was not you, contact support.',
+    );
+    throw err.tokenRevoked('Refresh token reuse detected — all sessions revoked');
   }
 
   async logout(userId: string, sessionId: string): Promise<void> {

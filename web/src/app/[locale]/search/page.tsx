@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { ListingGrid } from '@/components/listings/listing-grid';
 import { SearchFilters } from '@/components/listings/search-filters';
+import { SaveSearchButton } from '@/components/listings/save-search-button';
 import { TranslatedErrorState } from '@/components/states/error-state';
 import { buttonClass } from '@/components/ui/button';
 import { searchListingsPage } from '@/lib/api';
@@ -62,6 +63,7 @@ export default async function SearchPage({
       </header>
 
       <SearchFilters filters={filters} locale={activeLocale} />
+      <SaveSearchButton filters={filters} />
 
       {result.ok ? (
         <div className="space-y-6">

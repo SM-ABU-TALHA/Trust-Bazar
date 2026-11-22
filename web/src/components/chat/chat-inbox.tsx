@@ -19,8 +19,8 @@ export function ChatInbox() {
     let active = true;
     (async () => {
       try {
-        const res = await apiFetch<{ items: ThreadSummary[] }>('/chat/threads');
-        if (active) setThreads(res.items);
+        const res = await apiFetch<ThreadSummary[]>('/chat/threads');
+        if (active) setThreads(res);
       } catch (err) {
         if (active) {
           setError(err instanceof ApiException ? err.error.message : t('failed'));
@@ -84,24 +84,16 @@ export function ChatInbox() {
               href={`/chat/${thread.id}`}
               className="flex items-center gap-3 px-4 py-3 no-underline hover:bg-surface-muted"
             >
-              {thread.listingHeroUrl ? (
-                <img
-                  src={thread.listingHeroUrl}
-                  alt=""
-                  className="h-12 w-12 shrink-0 rounded-lg object-cover"
-                />
-              ) : (
-                <div className="h-12 w-12 shrink-0 rounded-lg bg-ink-100" />
-              )}
+              <div className="h-12 w-12 shrink-0 rounded-lg bg-ink-100" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-ink-900">{thread.listingTitle}</p>
+                <p className="truncate text-sm font-medium text-ink-900">{thread.listing?.title}</p>
                 <p className="truncate text-xs text-ink-500">
-                  {thread.lastMessage ?? t('threadEmpty')}
+                  {thread.lastMessage?.body ?? t('threadEmpty')}
                 </p>
               </div>
               {thread.unread > 0 ? (
                 <Badge variant="brand">{thread.unread}</Badge>
-              ) : thread.sold ? (
+              ) : thread.listing?.status === 'sold' ? (
                 <Badge variant="success">✓</Badge>
               ) : null}
             </Link>

@@ -11,6 +11,7 @@ import { loadEnvFile } from '../lib/env.js';
 import { memoryKv, type KvStore } from '../lib/kv.js';
 import { createLogger } from '../lib/logger.js';
 import type { SmsMessage, SmsSender } from '../lib/sms.js';
+import { hashOperatorPassword } from '../lib/operator-password.js';
 import { generateTotp } from '../lib/totp.js';
 import { memoryRateLimitStore } from '../middleware/index.js';
 import { appendAudit } from '../services/audit/audit.service.js';
@@ -21,11 +22,12 @@ import { PaymentService } from '../services/payments/payment.service.js';
 loadEnvFile();
 
 // Live Atlas round-trips make the 5 s default too tight for multi-login tests.
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: 60_000 });
 
 const APP_URI = process.env.MONGO_APP_URI;
 const canRun = Boolean(APP_URI);
 const SECRET = 'JBSWY3DPEHPK3PXP';
+const PASSWORD = 'ops-test-password';
 
 function testUri(uri: string): string {
   const parsed = new URL(uri);
@@ -152,14 +154,20 @@ async function seedOperator(input: { role: string; email: string; ipAllowlist?: 
     email: input.email,
     role: input.role,
     totpSecretEnc: SECRET,
+    passwordHash: await hashOperatorPassword(PASSWORD),
     active: true,
     ipAllowlist: input.ipAllowlist ?? [],
   });
   return String((doc as unknown as { _id: unknown })._id);
 }
 
-function postOpsLogin(target: Express, email: string, totp: string) {
-  return request(target).post('/api/v1/ops/auth/login').send({ email, totp });
+function postOpsLogin(
+  target: Express,
+  email: string,
+  totp: string,
+  password: string = PASSWORD,
+) {
+  return request(target).post('/api/v1/ops/auth/login').send({ email, password, totp });
 }
 
 async function opsLogin(email: string) {
@@ -175,13 +183,16 @@ function wrongTotp(secret: string): string {
   return `${valid.slice(0, 5)}${(last + 1) % 10}`;
 }
 
-async function seedKyc(userId: string) {
+async function seedKyc(
+  userId: string,
+  media?: { frontId?: Types.ObjectId; backId?: Types.ObjectId },
+) {
   const doc = await db.models.KycSubmission.create({
     userId: new Types.ObjectId(userId),
     scope: 'seller',
     attempt: 1,
     status: 'pending',
-    media: { frontId: new Types.ObjectId(), backId: new Types.ObjectId() },
+    media: media ?? { frontId: new Types.ObjectId(), backId: new Types.ObjectId() },
     consentVersion: 'v1',
   });
   return String((doc as unknown as { _id: unknown })._id);
@@ -205,13 +216,27 @@ describe.skipIf(!canRun)('ops console (live Atlas, trust_bazar_test_ops)', () =>
     expect(audit.body.detail).toBe('operator_role_required');
   });
 
-  it('authenticates operators with TOTP and never 500s on a broken secret', async () => {
+  it('authenticates operators with password and TOTP and fails closed on bad fixtures', async () => {
     const email = 'reviewer@trust.local';
-    await seedOperator({ role: 'kycReviewer', email });
+    const operatorId = await seedOperator({ role: 'kycReviewer', email });
 
     const unknown = await postOpsLogin(app, 'ghost@trust.local', generateTotp(SECRET));
     expect(unknown.status).toBe(401);
     expect(unknown.body.detail).toBe('invalid_operator_credentials');
+
+    const wrongPassword = await postOpsLogin(
+      app,
+      email,
+      generateTotp(SECRET),
+      'definitely-wrong-password',
+    );
+    expect(wrongPassword.status).toBe(401);
+    expect(wrongPassword.body.detail).toBe('invalid_operator_credentials');
+
+    const missingPassword = await request(app)
+      .post('/api/v1/ops/auth/login')
+      .send({ email, totp: generateTotp(SECRET) });
+    expect(missingPassword.status).toBe(400);
 
     const wrong = await postOpsLogin(app, email, wrongTotp(SECRET));
     expect(wrong.status).toBe(401);
@@ -220,19 +245,33 @@ describe.skipIf(!canRun)('ops console (live Atlas, trust_bazar_test_ops)', () =>
     const ok = await postOpsLogin(app, email, generateTotp(SECRET));
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     expect(typeof ok.body.data.token).toBe('string');
+    expect(ok.body.data.operatorId).toBe(operatorId);
     expect(ok.body.data.role).toBe('kycReviewer');
     expect(ok.body.data.expiresAt).toBeTruthy();
+
+    await db.models.OperatorAccount.collection.insertOne({
+      email: 'no-password@trust.local',
+      role: 'superadmin',
+      totpSecretEnc: SECRET,
+      active: true,
+      ipAllowlist: [],
+    });
+    const missingHash = await postOpsLogin(app, 'no-password@trust.local', generateTotp(SECRET));
+    expect(missingHash.status).toBe(401);
+    expect(missingHash.body.detail).toBe('invalid_operator_credentials');
 
     // `totpSecretEnc` is `required`, so an empty secret needs a raw insert.
     await db.models.OperatorAccount.collection.insertOne({
       email: 'broken@trust.local',
       role: 'superadmin',
       totpSecretEnc: '',
+      passwordHash: await hashOperatorPassword(PASSWORD),
       active: true,
       ipAllowlist: [],
     });
     const broken = await postOpsLogin(app, 'broken@trust.local', wrongTotp(''));
     expect(broken.status).toBe(401);
+    expect(broken.body.detail).toBe('invalid_operator_credentials');
   });
 
   it('enforces the global and per-operator IP allowlists at login', async () => {
@@ -312,24 +351,79 @@ describe.skipIf(!canRun)('ops console (live Atlas, trust_bazar_test_ops)', () =>
     expect(days).toBeLessThan(91);
   });
 
-  it('returns KYC documents and audits every document view', async () => {
+  it('audits each returned KYC document slot and retains a null-slot view audit', async () => {
     const reviewerEmail = 'viewer@trust.local';
     await seedOperator({ role: 'kycReviewer', email: reviewerEmail });
     const token = await opsLogin(reviewerEmail);
 
     const applicant = await login('+8801910000021');
-    const kycId = await seedKyc(applicant.userId);
+    const frontId = new Types.ObjectId();
+    const backId = new Types.ObjectId();
+    await db.models.MediaObject.create([
+      {
+        _id: frontId,
+        ownerId: new Types.ObjectId(applicant.userId),
+        purpose: 'kyc',
+        r2Key: 'clean/kyc-front.jpg',
+        status: 'clean',
+      },
+      {
+        _id: backId,
+        ownerId: new Types.ObjectId(applicant.userId),
+        purpose: 'kyc',
+        r2Key: 'clean/kyc-back.jpg',
+        status: 'clean',
+      },
+    ]);
+    const kycId = await seedKyc(applicant.userId, { frontId, backId });
 
     const res = await request(app).get(`/api/v1/ops/kyc/${kycId}`).set(bearer(token));
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.data.documents).toBeTruthy();
-    expect(typeof res.body.data.documents).toBe('object');
+    expect(typeof res.body.data.documents.front).toBe('string');
+    expect(typeof res.body.data.documents.back).toBe('string');
+    expect(res.body.data.documents.selfie).toBeNull();
+    expect(res.body.data.claimedBy).toBeNull();
+    expect(res.body.data.lockUntil).toBeNull();
+    expect(res.body.data.createdAt).toBeTruthy();
+    expect(res.body.data.slaDue).toBeTruthy();
 
-    const audit = (await db.repos.auditEvents!.findOne({
-      action: 'kyc.document_view',
-    })) as unknown as { entityId?: unknown } | null;
-    expect(audit).toBeTruthy();
-    expect(String(audit?.entityId)).toBe(kycId);
+    const audits = await testDb
+      .collection('auditEvents')
+      .find({ action: 'kyc.document_view', entityId: new Types.ObjectId(kycId) })
+      .toArray();
+    expect(audits).toHaveLength(2);
+    expect(
+      audits
+        .map((audit) => (audit.after as { document?: string }).document)
+        .sort(),
+    ).toEqual(['back', 'front']);
+    for (const audit of audits) {
+      expect(audit.after).toMatchObject({ userId: applicant.userId, scope: 'seller' });
+    }
+
+    // Insert with the native driver: the schema requires media ids, but the
+    // service must still fail closed when a legacy submission has none.
+    const unsigned = await testDb.collection('kycSubmissions').insertOne({
+      userId: new Types.ObjectId(applicant.userId),
+      scope: 'seller',
+      attempt: 1,
+      status: 'pending',
+      consentVersion: 'v1',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const unsignedKycId = String(unsigned.insertedId);
+    const unsignedRes = await request(app)
+      .get(`/api/v1/ops/kyc/${unsignedKycId}`)
+      .set(bearer(token));
+    expect(unsignedRes.status, JSON.stringify(unsignedRes.body)).toBe(200);
+    expect(unsignedRes.body.data.documents.front).toBeNull();
+    const unsignedAudits = await testDb
+      .collection('auditEvents')
+      .find({ action: 'kyc.document_view', entityId: new Types.ObjectId(unsignedKycId) })
+      .toArray();
+    expect(unsignedAudits).toHaveLength(1);
+    expect(unsignedAudits[0]?.after).toMatchObject({ document: null });
   });
 
   it('keeps auditEvents append-only through the model hooks', async () => {
@@ -385,6 +479,24 @@ describe.skipIf(!canRun)('ops console (live Atlas, trust_bazar_test_ops)', () =>
       _id: 'minVersion',
       value: { web: '1.0.0', android: '1.0.0', ios: '1.0.0' },
     });
+    await db.models.BoostPackage.create([
+      {
+        _id: 'boost-3d',
+        name: 'Three Days',
+        durationDays: 3,
+        priceBdt: 99,
+        placement: 'category',
+        active: true,
+      },
+      {
+        _id: 'boost-7d',
+        name: 'Seven Days',
+        durationDays: 7,
+        priceBdt: 199,
+        placement: 'search',
+        active: true,
+      },
+    ]);
 
     const before = await request(app).get('/api/v1/config');
     expect(before.status).toBe(200);
@@ -393,18 +505,74 @@ describe.skipIf(!canRun)('ops console (live Atlas, trust_bazar_test_ops)', () =>
     const put = await request(app)
       .put('/api/v1/ops/config')
       .set(bearer(token))
-      .send({ minVersion: { web: '9.9.9', android: '9.9.9', ios: '9.9.9' } });
+      .send({
+        minVersion: { web: '9.9.9', android: '9.9.9', ios: '9.9.9' },
+        boostPackages: [
+          {
+            id: 'boost-3d',
+            name: 'Three Day Home',
+            durationDays: 3,
+            priceBdt: 149,
+            placement: 'home',
+            active: false,
+          },
+          {
+            id: 'boost-15d',
+            name: 'Fifteen Day Search',
+            durationDays: 15,
+            priceBdt: 499,
+            placement: 'search',
+            active: true,
+          },
+        ],
+      });
     expect(put.status, JSON.stringify(put.body)).toBe(200);
     expect(put.body.data.minVersion.web).toBe('9.9.9');
+    expect(put.body.data.boostPackages).toHaveLength(3);
+    expect(put.body.data.boostPackages).toEqual(
+      expect.arrayContaining([
+        {
+          id: 'boost-3d',
+          name: 'Three Day Home',
+          durationDays: 3,
+          priceBdt: 149,
+          placement: 'home',
+          active: false,
+        },
+        {
+          id: 'boost-7d',
+          name: 'Seven Days',
+          durationDays: 7,
+          priceBdt: 199,
+          placement: 'search',
+          active: true,
+        },
+        {
+          id: 'boost-15d',
+          name: 'Fifteen Day Search',
+          durationDays: 15,
+          priceBdt: 499,
+          placement: 'search',
+          active: true,
+        },
+      ]),
+    );
+    expect(await db.models.Config.findById('boostPackages')).toBeNull();
 
     const audit = (await db.repos.auditEvents!.findOne({
       action: 'config.update',
     })) as unknown as {
       before?: { minVersion?: { web?: string } };
-      after?: { minVersion?: { web?: string } };
+      after?: {
+        minVersion?: { web?: string };
+        boostPackages?: { id: string; priceBdt: number }[];
+      };
     } | null;
     expect(audit).toBeTruthy();
     expect(audit?.after?.minVersion?.web).toBe('9.9.9');
+    expect(audit?.after?.boostPackages).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'boost-15d', priceBdt: 499 })]),
+    );
     expect(audit?.before?.minVersion?.web).toBe('1.0.0');
 
     const after = await request(app).get('/api/v1/config');

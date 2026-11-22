@@ -27,6 +27,12 @@ export interface SessionRecord {
   deviceIdHash: string;
   platform: Platform;
   refreshTokenHash: string;
+  /** Short-lived, encrypted idempotent replay for overlapping refreshes. */
+  refreshRotation?: {
+    previousHash: string;
+    resultEnc: string;
+    graceUntil: Date;
+  };
   issuedAt: Date;
   expiresAt: Date;
   lastUsedAt: Date;

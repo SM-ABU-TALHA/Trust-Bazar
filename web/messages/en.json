@@ -102,7 +102,11 @@
     "degraded": "Search is running in limited mode — some results may be missing.",
     "prev": "Previous",
     "next": "Next",
-    "pageOf": "Page {page} of {total}"
+    "pageOf": "Page {page} of {total}",
+    "save": "Save this search",
+    "saved": "Search saved.",
+    "saveNeedsQuery": "Add a keyword to save this search.",
+    "saveFailed": "Could not save this search."
   },
   "listing": {
     "breadcrumbHome": "Home",
@@ -231,6 +235,12 @@
     "changePhoneCurrent": "Current number code",
     "changePhoneNew": "New number",
     "changePhoneNewCode": "New number code",
+    "changePhoneBody": "Verify both your current and new numbers with separate OTP codes.",
+    "changePhoneSendCodes": "Send verification codes",
+    "changePhoneSubmit": "Change number",
+    "changePhoneSuccess": "Mobile number changed.",
+    "changePhoneSame": "Enter a different mobile number.",
+    "changePhoneBack": "Change details",
     "deleteTitle": "Delete my account",
     "deleteBody": "This is permanent. We'll send an OTP to confirm. You can cancel within the grace period.",
     "deleteCta": "Request account deletion",
@@ -393,7 +403,15 @@
     "submit": "Submit",
     "empty": "No support tickets.",
     "reply": "Reply",
-    "sendReply": "Send"
+    "sendReply": "Send",
+    "categories": {
+      "account": "Account",
+      "kyc": "Verification",
+      "payment": "Payment",
+      "listing": "Listing",
+      "safety": "Safety",
+      "other": "Other"
+    }
   },
   "error": {
     "unauthorized": "Please log in again.",

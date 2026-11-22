@@ -21,7 +21,9 @@ export default async function SellerListingsPage({
 
   await requireUser();
 
-  const listings = await serverApiFetch<SellerListing[]>('/me/listings?limit=100');
+  const { items: listings } = await serverApiFetch<{ items: SellerListing[] }>(
+    '/me/listings?limit=100',
+  );
 
   return (
     <div className="space-y-6">

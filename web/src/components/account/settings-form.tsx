@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { apiFetch, ApiException } from '@/lib/api-client';
 import { authStore } from '@/lib/auth-store';
 import { useAuth } from '@/components/auth/auth-provider';
+import { PhoneChangeForm } from '@/components/account/phone-change-form';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -27,8 +28,8 @@ export function SettingsForm({ user, sessions: initialSessions }: SettingsFormPr
   const [displayName, setDisplayName] = useState(user.profile.displayName ?? '');
   const [savingProfile, setSavingProfile] = useState(false);
 
-  const [notifyOffers, setNotifyOffers] = useState(true);
-  const [notifyMessages, setNotifyMessages] = useState(true);
+  const [notifyPush, setNotifyPush] = useState(user.notificationPrefs?.push ?? true);
+  const [notifySms, setNotifySms] = useState(user.notificationPrefs?.sms ?? true);
   const [savingPrefs, setSavingPrefs] = useState(false);
 
   const [sessions, setSessions] = useState<Session[]>(initialSessions);
@@ -40,7 +41,7 @@ export function SettingsForm({ user, sessions: initialSessions }: SettingsFormPr
     try {
       const updated = await apiFetch<User>('/me', {
         method: 'PATCH',
-        body: JSON.stringify({ profile: { displayName: displayName.trim() || null } }),
+        body: JSON.stringify({ displayName: displayName.trim() }),
       });
       login(authStore.getToken() ?? '', updated);
       push({ variant: 'success', title: t('saved') });
@@ -59,7 +60,12 @@ export function SettingsForm({ user, sessions: initialSessions }: SettingsFormPr
     try {
       await apiFetch('/me/notification-prefs', {
         method: 'PATCH',
-        body: JSON.stringify({ offers: notifyOffers, messages: notifyMessages }),
+        body: JSON.stringify({
+          push: notifyPush,
+          sms: notifySms,
+          digest: user.notificationPrefs?.digest ?? false,
+          lang: user.notificationPrefs?.lang ?? 'bn',
+        }),
       });
       push({ variant: 'success', title: t('saved') });
     } catch (err) {
@@ -98,7 +104,9 @@ export function SettingsForm({ user, sessions: initialSessions }: SettingsFormPr
             label={t('displayName')}
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            maxLength={60}
+            minLength={2}
+            maxLength={50}
+            required
           />
           <Button type="submit" loading={savingProfile}>
             {t('save')}
@@ -112,21 +120,25 @@ export function SettingsForm({ user, sessions: initialSessions }: SettingsFormPr
           <span className="text-sm text-ink-700">{tc('offerTitle')}</span>
           <input
             type="checkbox"
-            checked={notifyOffers}
-            onChange={(e) => setNotifyOffers(e.target.checked)}
+            checked={notifyPush}
+            onChange={(e) => setNotifyPush(e.target.checked)}
           />
         </label>
         <label className="flex items-center justify-between">
           <span className="text-sm text-ink-700">{tc('inboxTitle')}</span>
           <input
             type="checkbox"
-            checked={notifyMessages}
-            onChange={(e) => setNotifyMessages(e.target.checked)}
+            checked={notifySms}
+            onChange={(e) => setNotifySms(e.target.checked)}
           />
         </label>
         <Button type="button" onClick={savePrefs} loading={savingPrefs}>
           {t('save')}
         </Button>
+      </Card>
+
+      <Card className="p-5">
+        <PhoneChangeForm phone={user.phone} />
       </Card>
 
       <Card className="space-y-4 p-5">
@@ -142,10 +154,10 @@ export function SettingsForm({ user, sessions: initialSessions }: SettingsFormPr
               >
                 <div>
                   <p className="text-sm font-medium text-ink-900">{s.platform}</p>
-                  <p className="text-xs text-ink-500">{s.deviceFp}</p>
+                  <p className="text-xs text-ink-500">{new Date(s.lastUsedAt).toLocaleString()}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  {s.isCurrent ? (
+                  {s.current ? (
                     <Badge variant="brand">{t('currentSession')}</Badge>
                   ) : (
                     <Button

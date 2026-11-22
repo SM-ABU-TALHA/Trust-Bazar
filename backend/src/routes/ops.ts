@@ -51,7 +51,7 @@ export function opsRoutes(deps: OpsRouteDeps): Router {
     rateLimit('ops_login', deps.rateStore, { max: 10, window: '5m' }),
     validate({ body: opsLoginSchema }),
     ah(async (req, res) => {
-      const result = await deps.ops.login(req.body.email, req.body.totp, req.ip);
+      const result = await deps.ops.login(req.body.email, req.body.password, req.body.totp, req.ip);
       res.json({ data: result, meta: { requestId: req.id } });
     }),
   );

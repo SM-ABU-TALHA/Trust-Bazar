@@ -1,4 +1,4 @@
-﻿# Database Design — Trust Bazar
+﻿﻿# Database Design — Trust Bazar
 
 **Version:** 2.0
 **Date:** 2026-11-13
@@ -189,7 +189,7 @@
 | `mediaObjects` | ownerId, purpose (`kyc`\|`listing`\|`profile`), r2Key, status (`uploaded`\|`scanning`\|`clean`\|`quarantined`), pHash?, sizeBytes, contentType?, scanProvider?, scanReason? |
 | `categories` | **`_id` = deterministic ObjectId(sha256(slug)[0:24])**, name (bn/en), slug (unique), parentId? (ObjectId, null at root), priceBaseline: { p25, p50, p75 } (seeded manually, insert-only), districts: string[] |
 | `securityEvents` | userId, type (`newDevice`\|`stepUp`\|`refreshReuse`\|`bruteForce`\|`recovery`\|`phoneChange`), meta (deviceFp/ip/sessionId — masked PII), at |
-| `operatorAccounts` | email (unique), role (`kycReviewer`\|`moderator`\|`seniorModerator`\|`superadmin`), totpSecretEnc (base32), ipAllowlist[], active — operator JWT 15 min, TOTP ±1 step |
+| `operatorAccounts` | email (unique), role (`kycReviewer`\|`moderator`\|`seniorModerator`\|`superadmin`), passwordHash (scrypt), totpSecretEnc (base32), ipAllowlist[], active — operator JWT 15 min, TOTP ±1 step |
 | `config` | **`_id` = key** (`featureFlags`\|`geoLaunch`\|`minVersion`\|`consentVersion`\|`opsInbox` { userId }), value (obj), updatedBy — `PUT /ops/config` audits before/after and busts the 60-s cache |
 | `auditEvents` (audit cluster) | seq (unique), actor (`user`\|`operator`\|`system`), actorId, action, entityType, entityId, before/after, prevHash, hash = sha256(prevHash+canonical(doc)), at — **append-only DB user** |
 

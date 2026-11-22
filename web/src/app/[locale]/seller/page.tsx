@@ -41,7 +41,9 @@ export default async function SellerDashboardPage({
     );
   }
 
-  const listings = await serverApiFetch<SellerListing[]>('/me/listings?limit=100');
+  const { items: listings } = await serverApiFetch<{ items: SellerListing[] }>(
+    '/me/listings?limit=100',
+  );
 
   const activeCount = listings.filter((l) => l.status === 'active').length;
   const soldCount = listings.filter((l) => l.status === 'sold').length;

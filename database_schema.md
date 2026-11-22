@@ -121,7 +121,7 @@
 | `notifications` | userId, type, payload, channels (`inApp`\|`push`\|`sms`), status, readAt |
 | `consents` | userId, doc (`kyc`\|`privacy`\|`deletion`), version, grantedAt, ip |
 | `webhookEvents` | gateway (`bkash`\|`nagad`), eventId, signatureOk, payload (raw), paymentId?, receivedAt, processedAt, processError — unique (`gateway`, `eventId`) |
-| `operatorAccounts` | email (unique), role (`kycReviewer`\|`moderator`\|`senior`), totpSecretEnc, ipAllowlist[], active |
+| `operatorAccounts` | email (unique), role (`kycReviewer`\|`moderator`\|`senior`), passwordHash (scrypt), totpSecretEnc, ipAllowlist[], active |
 | `securityEvents` | userId, type (new-device, step-up, brute-force…), meta, at |
 | `idempotencyKeys` | `_id` (= client Idempotency-Key), userId?, endpoint?, payloadHash, status, body, expiresAt — TTL 24 h |
 | `config` | key, value (minVersion, consentVersion, featureFlags, geoAllowlist, districtPriorities) |

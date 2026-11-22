@@ -240,7 +240,32 @@ describe.skipIf(!canRun)('auth (live Atlas, trust_bazar_test_auth)', () => {
     expect(events).toHaveLength(1);
   });
 
-  it('rotates refresh tokens and wipes all sessions on reuse', async () => {
+  it('replays one rotated result for concurrent refreshes', async () => {
+    const loginRes = await login('+8801712345678', 'fp-device-one-0001');
+    const original = cookieFrom(loginRes);
+
+    const responses = await Promise.all(Array.from({ length: 5 }, () => refresh(original)));
+    const rotatedTokens = responses.map((res) => {
+      expect(res.status).toBe(200);
+      return cookieFrom(res);
+    });
+    expect(new Set(rotatedTokens).size).toBe(1);
+    expect(rotatedTokens[0]).not.toBe(original);
+    expect(new Set(responses.map((res) => res.body.data.accessToken)).size).toBe(1);
+
+    // A current-token request inside the grace window is idempotent too.
+    const repeated = await refresh(rotatedTokens[0]!);
+    expect(repeated.status).toBe(200);
+    expect(cookieFrom(repeated)).toBe(rotatedTokens[0]);
+
+    const user = await db.models.User.findOne({ phone: '+8801712345678' }).lean<{
+      sessions: unknown[];
+    }>();
+    expect(user?.sessions).toHaveLength(1);
+    expect(outbox.some((message) => message.body.includes('security alert'))).toBe(false);
+  });
+
+  it('rotates refresh tokens and wipes all sessions on reuse after the grace window', async () => {
     const loginRes = await login('+8801712345678', 'fp-device-one-0001');
     const original = cookieFrom(loginRes);
 
@@ -250,6 +275,10 @@ describe.skipIf(!canRun)('auth (live Atlas, trust_bazar_test_auth)', () => {
     const next = cookieFrom(rotated);
     expect(next).not.toBe(original);
 
+    await db.models.User.updateOne(
+      { phone: '+8801712345678' },
+      { $set: { 'sessions.0.refreshRotation.graceUntil': new Date(Date.now() - 1_000) } },
+    );
     const replay = await refresh(original);
     expect(replay.status).toBe(401);
     expect(replay.body.type).toContain('token_revoked');

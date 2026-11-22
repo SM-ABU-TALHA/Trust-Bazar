@@ -8,6 +8,11 @@ const sessionSchema = new Schema(
     deviceIdHash: { type: String, required: true },
     platform: { type: String, enum: ['web', 'android', 'ios'], required: true },
     refreshTokenHash: { type: String, required: true },
+    refreshRotation: {
+      previousHash: String,
+      resultEnc: String,
+      graceUntil: Date,
+    },
     issuedAt: { type: Date, required: true },
     expiresAt: { type: Date, required: true },
     lastUsedAt: { type: Date, required: true },

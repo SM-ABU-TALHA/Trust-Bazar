@@ -30,7 +30,11 @@ export function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [resendIn, setResendIn] = useState(0);
 
-  const next = search.get('next') ?? '/';
+  const requestedNext = search.get('next') ?? '/';
+  const next =
+    requestedNext.startsWith('/') && !requestedNext.startsWith('//') && !requestedNext.includes('\\')
+      ? requestedNext
+      : '/';
 
   function startTimer() {
     setResendIn(RESEND_SECONDS);

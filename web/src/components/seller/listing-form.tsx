@@ -221,18 +221,21 @@ export function ListingForm({ mode, locale, categoryOptions, initial }: ListingF
       try {
         const first = fileArray[0];
         if (!first) return;
-        const signItems = await apiFetch<MediaSignItem[]>('/media/sign', {
-          method: 'POST',
-          body: JSON.stringify({
-            purpose: 'listing',
-            contentType: first.type,
-            sizeBytes: first.size,
-            count: fileArray.length,
-          }),
-        });
+        const { uploads: signItems } = await apiFetch<{ uploads: MediaSignItem[] }>(
+          '/media/sign',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              purpose: 'listing',
+              contentType: first.type,
+              sizeBytes: first.size,
+              count: fileArray.length,
+            }),
+          },
+        );
 
         const pending: MediaItem[] = signItems.map((item, i) => ({
-          id: item.id,
+          id: item.mediaId,
           url: null,
           localUrl: URL.createObjectURL(fileArray[i] ?? first),
           status: 'uploading',
@@ -257,14 +260,14 @@ export function ListingForm({ mode, locale, categoryOptions, initial }: ListingF
   function uploadSingle(sign: MediaSignItem, file: File): Promise<void> {
     return new Promise((resolve) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('PUT', sign.putUrl, true);
+      xhr.open('PUT', sign.uploadUrl, true);
       xhr.setRequestHeader('Content-Type', file.type);
 
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable) {
           const progress = Math.round((event.loaded / event.total) * 100);
           setMedia((prev) =>
-            prev.map((m) => (m.id === sign.id ? { ...m, progress } : m)),
+            prev.map((m) => (m.id === sign.mediaId ? { ...m, progress } : m)),
           );
         }
       };
@@ -272,28 +275,33 @@ export function ListingForm({ mode, locale, categoryOptions, initial }: ListingF
       xhr.onload = async () => {
         if (xhr.status >= 200 && xhr.status < 300) {
           try {
-            const completed = await apiFetch<{ id: string; url: string }>(
-              `/media/${sign.id}/complete`,
+            const completed = await apiFetch<{ id: string; status: string }>(
+              `/media/${sign.mediaId}/complete`,
               { method: 'POST' },
             );
             setMedia((prev) =>
               prev.map((m) =>
-                m.id === sign.id
-                  ? { ...m, status: 'done', url: completed.url, progress: 100 }
+                m.id === sign.mediaId
+                  ? {
+                      ...m,
+                      id: completed.id,
+                      status: completed.status === 'clean' ? 'done' : 'error',
+                      progress: 100,
+                    }
                   : m,
               ),
             );
           } catch {
-            markError(sign.id);
+            markError(sign.mediaId);
           }
         } else {
-          markError(sign.id);
+          markError(sign.mediaId);
         }
         resolve();
       };
 
       xhr.onerror = () => {
-        markError(sign.id);
+        markError(sign.mediaId);
         resolve();
       };
 
@@ -378,13 +386,16 @@ export function ListingForm({ mode, locale, categoryOptions, initial }: ListingF
         type: 'Point' as const,
         coordinates: [Number(state.lng), Number(state.lat)] as [number, number],
       },
-      status,
     };
 
     try {
       if (mode === 'create') {
-        await apiFetch('/listings', { method: 'POST', body: JSON.stringify(payload) });
+        const created = await apiFetch<{ id: string; status: string }>('/listings', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
         if (status === 'active') {
+          await apiFetch(`/listings/${created.id}/publish`, { method: 'POST' });
           try {
             localStorage.removeItem(DRAFT_KEY);
           } catch {
@@ -396,11 +407,14 @@ export function ListingForm({ mode, locale, categoryOptions, initial }: ListingF
           push({ variant: 'success', title: t('draftSaved') });
         }
       } else if (initial) {
-        await apiFetch(`/listings/${initial.id}`, {
+        const updated = await apiFetch<{ id: string; status: string }>(`/listings/${initial.id}`, {
           method: 'PATCH',
           body: JSON.stringify({ ...payload, version: initial.version }),
         });
         if (status === 'active') {
+          if (updated.status !== 'active') {
+            await apiFetch(`/listings/${initial.id}/publish`, { method: 'POST' });
+          }
           push({ variant: 'success', title: t('published') });
           router.push('/seller/listings');
         } else {

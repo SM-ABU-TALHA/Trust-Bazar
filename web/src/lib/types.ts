@@ -77,14 +77,20 @@ export interface User {
   roles: string[];
   profile: {
     displayName: string | null;
+    photoMediaId?: string | null;
     memberSince: string | null;
     sellerStats?: { activeListings: number; confirmedDeals: number; disputes90d: number } | null;
   };
+  notificationPrefs?: {
+    push: boolean;
+    sms: boolean;
+    digest: boolean;
+    lang: 'bn' | 'en';
+  };
   enforcement: {
     state: 'none' | 'warned' | 'suspended' | 'banned';
-    reason?: string | null;
-    suspendedUntil?: string | null;
-    bannedAt?: string | null;
+    reasonCode?: string | null;
+    until?: string | null;
   };
   kyc?: {
     buyer?: { status: string } | null;
@@ -94,10 +100,10 @@ export interface User {
 
 export interface Session {
   id: string;
-  deviceFp: string;
   platform: string;
-  createdAt: string;
-  isCurrent: boolean;
+  issuedAt: string;
+  lastUsedAt: string;
+  current: boolean;
 }
 
 export interface FieldError {
@@ -115,9 +121,10 @@ export interface ApiError {
 }
 
 export interface MediaSignItem {
-  id: string;
-  putUrl: string;
-  expires: string;
+  mediaId: string;
+  key: string;
+  uploadUrl: string;
+  expiresInSec: number;
 }
 
 export interface SellerListing {
@@ -137,14 +144,13 @@ export interface SellerListing {
 export interface ThreadSummary {
   id: string;
   listingId: string;
-  listingTitle: string;
-  listingHeroUrl: string | null;
-  otherPartyId: string;
-  otherPartyName: string | null;
-  lastMessage: string | null;
-  lastMessageAt: string | null;
+  listing: { id: string; title: string; price: number; status: string } | null;
+  otherParty: { id: string; displayName: string | null; photoMediaId: string | null };
+  lastMessage: { body: string; senderId: string; createdAt: string | null } | null;
   unread: number;
-  sold: boolean;
+  state: string;
+  createdAt: string | null;
+  updatedAt: string | null;
 }
 
 export interface ChatMessage {

@@ -37,7 +37,8 @@ export default async function LoginPage({
 
   const user = await getServerUser();
   const { next = '/' } = await searchParams;
-  if (user) redirect(next);
+  const safeNext = next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : '/';
+  if (user) redirect(safeNext);
 
   const t = await getTranslations({ locale });
 

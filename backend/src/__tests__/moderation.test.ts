@@ -11,13 +11,14 @@ import { loadEnvFile } from '../lib/env.js';
 import { memoryKv, type KvStore } from '../lib/kv.js';
 import { createLogger } from '../lib/logger.js';
 import type { SmsMessage, SmsSender } from '../lib/sms.js';
+import { hashOperatorPassword } from '../lib/operator-password.js';
 import { generateTotp } from '../lib/totp.js';
 import { memoryRateLimitStore } from '../middleware/index.js';
 
 loadEnvFile();
 
 // Live Atlas round-trips make the 5 s default too tight for multi-login tests.
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: 60_000 });
 
 const APP_URI = process.env.MONGO_APP_URI;
 const canRun = Boolean(APP_URI);
@@ -25,6 +26,7 @@ const canRun = Boolean(APP_URI);
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
+const OPERATOR_PASSWORD = 'moderation-test-password';
 
 function testUri(uri: string): string {
   const parsed = new URL(uri);
@@ -178,6 +180,7 @@ async function seedOperator(role: string, email: string) {
     email,
     role,
     totpSecretEnc: TOTP_SECRET,
+    passwordHash: await hashOperatorPassword(OPERATOR_PASSWORD),
     active: true,
     ipAllowlist: [],
   });
@@ -186,7 +189,7 @@ async function seedOperator(role: string, email: string) {
 async function operatorToken(email: string): Promise<string> {
   const res = await request(app)
     .post('/api/v1/ops/auth/login')
-    .send({ email, totp: generateTotp(TOTP_SECRET) });
+    .send({ email, password: OPERATOR_PASSWORD, totp: generateTotp(TOTP_SECRET) });
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return String(res.body.data.token);
 }

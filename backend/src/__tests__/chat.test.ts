@@ -21,7 +21,7 @@ import { ChatService } from '../services/chat/chat.service.js';
 loadEnvFile();
 
 // Live Atlas round-trips make the 5 s default too tight for multi-login tests.
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: 60_000 });
 
 const APP_URI = process.env.MONGO_APP_URI;
 const canRun = Boolean(APP_URI);
@@ -622,7 +622,7 @@ describe.skipIf(!canRun)('chat & offers (live Atlas, trust_bazar_test_chat)', ()
         httpServer.close(() => resolve());
       });
     }
-  }, 45_000);
+  }, 90_000);
 });
 
 function waitConnect(socket: Socket): Promise<void> {

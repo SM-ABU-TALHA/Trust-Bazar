@@ -1,4 +1,4 @@
-import { cookies } from 'next/headers';
+import { getServerAccessToken } from './auth';
 import type { ApiError } from './types';
 
 const API_BASE = (process.env.API_BASE_URL ?? 'http://localhost:4000/api/v1').replace(/\/$/, '');
@@ -13,8 +13,7 @@ export class ServerApiException extends Error {
 }
 
 /**
- * Server-side authenticated fetch. Trades the httpOnly refresh cookie for an
- * access token on each request (no in-memory token store on the server).
+ * Server-side authenticated fetch using the token exchanged once by the proxy.
  * Throws `ServerApiException` for non-2xx responses with the same shape as
  * the client `ApiException`.
  */
@@ -22,28 +21,7 @@ export async function serverApiFetch<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const cookieStore = await cookies();
-  const refresh = cookieStore.get('tb_refresh')?.value;
-
-  let accessToken: string | null = null;
-  if (refresh) {
-    try {
-      const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
-        method: 'POST',
-        headers: { Cookie: `tb_refresh=${refresh}`, accept: 'application/json' },
-        cache: 'no-store',
-      });
-      if (refreshRes.ok) {
-        const { data } = (await refreshRes.json()) as {
-          data?: { accessToken?: string };
-        };
-        accessToken = data?.accessToken ?? null;
-      }
-    } catch {
-      accessToken = null;
-    }
-  }
-
+  const accessToken = await getServerAccessToken();
   const headers = new Headers(options.headers);
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
   headers.set('accept', 'application/json');

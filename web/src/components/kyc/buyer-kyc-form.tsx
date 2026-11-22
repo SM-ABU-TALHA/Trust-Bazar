@@ -106,7 +106,7 @@ export function BuyerKycForm() {
 
       let previewUrl: string | null = null;
       try {
-        const sign = await apiFetch<{ items: MediaSignItem[] }>('/media/sign', {
+        const sign = await apiFetch<{ uploads: MediaSignItem[] }>('/media/sign', {
           method: 'POST',
           body: JSON.stringify({
             purpose: 'kyc',
@@ -115,12 +115,12 @@ export function BuyerKycForm() {
             count: 2,
           }),
         });
-        const item = sign.items[0];
+        const item = sign.uploads[0];
         if (!item) throw new Error('no signed upload');
 
         await new Promise<void>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
-          xhr.open('PUT', item.putUrl, true);
+          xhr.open('PUT', item.uploadUrl, true);
           xhr.setRequestHeader('Content-Type', contentTypeOf(file));
           xhr.upload.onprogress = (e) => {
             if (e.lengthComputable) {
@@ -136,13 +136,18 @@ export function BuyerKycForm() {
           xhr.send(file);
         });
 
-        await apiFetch(`/media/${encodeURIComponent(item.id)}/complete`, { method: 'POST' });
+        const completed = await apiFetch<{ id: string; status: string }>(
+          `/media/${encodeURIComponent(item.mediaId)}/complete`,
+          { method: 'POST' },
+        );
+
+        if (completed.status !== 'clean') throw new Error('media_not_clean');
 
         previewUrl = URL.createObjectURL(file);
         setState({
           file,
           previewUrl,
-          mediaId: item.id,
+          mediaId: completed.id,
           status: 'done',
           progress: 100,
           error: null,

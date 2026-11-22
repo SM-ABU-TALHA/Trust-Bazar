@@ -1,8 +1,10 @@
 import { Types } from 'mongoose';
+import { SLA } from '@trust/shared/constants';
 import type { ConfigUpdateInput, KycDecisionInput } from '@trust/shared/schemas';
 import type { Config } from '../../config/index.js';
 import { err } from '../../lib/errors.js';
 import type { Logger } from '../../lib/logger.js';
+import { verifyOperatorPassword } from '../../lib/operator-password.js';
 import type { StorageDriver } from '../../lib/storage.js';
 import { verifyTotp } from '../../lib/totp.js';
 import { isOperatorIpAllowed } from '../../middleware/require-operator.js';
@@ -22,8 +24,18 @@ interface OperatorDoc {
   email: string;
   role: string;
   totpSecretEnc: string;
+  passwordHash?: string;
   ipAllowlist?: string[];
   active?: boolean;
+}
+
+interface BoostPackageDoc {
+  _id: string;
+  name: string;
+  durationDays: number;
+  priceBdt: number;
+  placement: 'category' | 'search' | 'home';
+  active: boolean;
 }
 
 interface KycDoc {
@@ -62,7 +74,7 @@ export class OpsService {
     return this.deps.repos;
   }
 
-  async login(email: string, totp: string, ip: string | undefined) {
+  async login(email: string, password: string, totp: string, ip: string | undefined) {
     const operator = (await this.repos.operatorAccounts.findByEmail(
       email,
     )) as unknown as OperatorDoc | null;
@@ -74,7 +86,15 @@ export class OpsService {
     ) {
       throw err.unauthenticated('invalid_operator_credentials');
     }
-    if (!verifyTotp(operator.totpSecretEnc, totp)) {
+
+    const passwordValid = await verifyOperatorPassword(password, operator.passwordHash);
+    let totpValid = false;
+    try {
+      totpValid = passwordValid && verifyTotp(operator.totpSecretEnc, totp);
+    } catch {
+      totpValid = false;
+    }
+    if (!passwordValid || !totpValid) {
       throw err.unauthenticated('invalid_operator_credentials');
     }
 
@@ -89,6 +109,7 @@ export class OpsService {
     });
     return {
       token,
+      operatorId: String(operator._id),
       role: operator.role,
       expiresAt: new Date(Date.now() + 15 * 60_000),
     };
@@ -137,6 +158,10 @@ export class OpsService {
       attempt: row.attempt,
       status: row.status,
       ageHours: row.createdAt ? Math.floor((Date.now() - row.createdAt.getTime()) / HOUR) : 0,
+      createdAt: row.createdAt ?? null,
+      slaDue: row.createdAt
+        ? new Date(row.createdAt.getTime() + SLA.kycReviewHours * HOUR)
+        : null,
       claimedBy: row.claimedBy ? String(row.claimedBy) : null,
       lockUntil: row.lockUntil ?? null,
     }));
@@ -159,27 +184,35 @@ export class OpsService {
       selfie: null,
       liveness: null,
     };
+    const signedSlots: string[] = [];
     for (const [slot, mediaId] of mediaIds) {
       const media = (await this.repos.mediaObjects.findById(String(mediaId))) as unknown as {
         r2Key?: string;
       } | null;
       if (media?.r2Key) {
-        urls[slot] = await this.deps.storage.signGet({
+        const signedUrl = await this.deps.storage.signGet({
           key: media.r2Key,
           purpose: 'kyc',
           ttlSec: 300,
         });
+        if (signedUrl) {
+          urls[slot] = signedUrl;
+          signedSlots.push(slot);
+        }
       }
     }
 
-    await appendAudit(this.repos, {
-      actor: 'operator',
-      actorId: operatorId,
-      action: 'kyc.document_view',
-      entityType: 'kycSubmission',
-      entityId: String(row._id),
-      after: { userId: String(row.userId), scope: row.scope },
-    });
+    const auditedDocuments: (string | null)[] = signedSlots.length > 0 ? signedSlots : [null];
+    for (const document of auditedDocuments) {
+      await appendAudit(this.repos, {
+        actor: 'operator',
+        actorId: operatorId,
+        action: 'kyc.document_view',
+        entityType: 'kycSubmission',
+        entityId: String(row._id),
+        after: { userId: String(row.userId), scope: row.scope, document },
+      });
+    }
 
     return {
       id: String(row._id),
@@ -188,8 +221,13 @@ export class OpsService {
       attempt: row.attempt,
       status: row.status,
       reasonCode: row.reasonCode ?? null,
+      claimedBy: row.claimedBy ? String(row.claimedBy) : null,
+      lockUntil: row.lockUntil ?? null,
       documents: urls,
-      createdAt: row.createdAt,
+      createdAt: row.createdAt ?? null,
+      slaDue: row.createdAt
+        ? new Date(row.createdAt.getTime() + SLA.kycReviewHours * HOUR)
+        : null,
     };
   }
 
@@ -314,24 +352,51 @@ export class OpsService {
   }
 
   async getConfig() {
-    const docs = await this.repos.config.find({
-      _id: { $in: ['minVersion', 'featureFlags', 'geoLaunch'] },
-    } as never);
+    const [docs, packages] = await Promise.all([
+      this.repos.config.find({
+        _id: { $in: ['minVersion', 'featureFlags', 'geoLaunch'] },
+      } as never),
+      this.repos.boostPackages.find({} as never, { sort: { durationDays: 1, _id: 1 } }),
+    ]);
     const values: Record<string, unknown> = {};
     for (const doc of docs as unknown as { _id: string; value: unknown }[]) {
       values[doc._id] = doc.value;
     }
+    values.boostPackages = (packages as unknown as BoostPackageDoc[]).map((pkg) => ({
+      id: String(pkg._id),
+      name: pkg.name,
+      durationDays: pkg.durationDays,
+      priceBdt: pkg.priceBdt,
+      placement: pkg.placement,
+      active: pkg.active,
+    }));
     return values;
   }
 
   async updateConfig(operatorId: string, input: ConfigUpdateInput) {
     const before = await this.getConfig();
-    const entries = Object.entries(input).filter(([, value]) => value !== undefined);
+    const { boostPackages, ...configValues } = input;
+    const entries = Object.entries(configValues).filter(([, value]) => value !== undefined);
 
     for (const [key, value] of entries) {
       await this.repos.config.raw.updateOne(
         { _id: key },
         { $set: { value, updatedBy: new Types.ObjectId(operatorId) } },
+        { upsert: true },
+      );
+    }
+    for (const pkg of boostPackages ?? []) {
+      await this.repos.boostPackages.raw.updateOne(
+        { _id: pkg.id },
+        {
+          $set: {
+            name: pkg.name,
+            durationDays: pkg.durationDays,
+            priceBdt: pkg.priceBdt,
+            placement: pkg.placement,
+            active: pkg.active,
+          },
+        },
         { upsert: true },
       );
     }

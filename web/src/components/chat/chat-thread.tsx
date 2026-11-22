@@ -24,7 +24,7 @@ interface DisplayMessage extends ChatMessage {
 }
 
 interface ReportPayload {
-  reason: string;
+  category: string;
   comment?: string;
 }
 
@@ -76,10 +76,10 @@ export function ChatThread({ threadId }: { threadId: string }) {
     let active = true;
     (async () => {
       try {
-        const res = await apiFetch<{ items: ChatMessage[]; meta: { before?: string | null } }>(
+        const res = await apiFetch<ChatMessage[]>(
           `/chat/threads/${encodeURIComponent(threadId)}/messages?limit=50`,
         );
-        if (active) setMessages(res.items);
+        if (active) setMessages(res);
       } catch (err) {
         if (active) {
           push({
@@ -258,6 +258,7 @@ export function ChatThread({ threadId }: { threadId: string }) {
     try {
       const res = await apiFetch<{ phone: string }>(
         `/chat/threads/${encodeURIComponent(threadId)}/reveal`,
+        { method: 'POST' },
       );
       setPhone(res.phone);
       setRevealCount((c) => c + 1);
@@ -278,7 +279,7 @@ export function ChatThread({ threadId }: { threadId: string }) {
 
   const submitReport = async () => {
     try {
-      const payload: ReportPayload = { reason: reportReason };
+      const payload: ReportPayload = { category: reportReason };
       if (reportComment.trim()) payload.comment = reportComment.trim();
       await apiFetch(`/chat/threads/${encodeURIComponent(threadId)}/report`, {
         method: 'POST',
