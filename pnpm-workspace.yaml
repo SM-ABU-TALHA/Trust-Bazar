@@ -14,3 +14,8 @@ allowBuilds:
 # `Db` types are structurally incompatible at TS boundaries.
 overrides:
   mongodb: 6.22.0
+  # Security patches required by the production dependency audit (PROMPT 21).
+  cross-spawn@<7.1.0: 7.1.0
+  engine.io@<6.6.12: 6.6.12
+  ws@<8.23.0: 8.23.0
+  zod@<4.6.6: 4.6.6

@@ -117,3 +117,20 @@
 - ☑ Verification: typecheck + lint clean, `expo-doctor` 20/20, Android Hermes export succeeds (1267 modules, 2.8 MB)
 - ◐ Not verifiable here: real-device OTP→chat, push receipt, camera/liveness, `eas build`, store submission
 
+## PROMPT 21 — Testing & Hardening
+- ☑ IDOR suite `backend/src/__tests__/idor.test.ts` — 6/6: listing drafts + mutations, thread read/write/reveal/block/report, offer create/respond, deal confirm/decline, payment/receipt, unauthenticated 401s
+- ☑ Vendor resilience `backend/src/__tests__/resilience.test.ts` — 9/9: SMS 503 + prod rejection, Porichoy `pending-vendor`, Atlas Search `X-Degraded`, bKash/Nagad local checkout + empty settlement + webhook 200, R2 fail-fast, FCM push recorded with no outbound call, Redis memory fallback
+- ☑ Security `backend/src/__tests__/security.test.ts` — 5/5: helmet headers, CORS allowlist, rate-limit headers + 429, PII redaction list, problem+json without internals
+- ☑ Full backend suite under coverage: **18 files / 171 tests passed**; services lines/statements **88.38%**, functions 77.5%, branches 68.12% (gate: lines/statements 80)
+- ☑ Security scans: `pnpm audit --prod` → 0 critical/high (1 low + 2 moderate remain in Expo tooling); no secret patterns and no `console.*` in `backend/src`
+- ☑ Dependency overrides: `cross-spawn@7.1.0`, `engine.io@6.6.12`, `ws@8.23.0`, `zod@4.6.6`; all four workspaces typecheck after the zod 4 upgrade
+- ☑ Load smoke `backend/scripts/load-smoke.ts`: sockets **1000/1000**, webhooks **500/500 with 0 × 5xx**. **Search p95 optimized** (`search.service.ts`: 30 s query cache + `$project` field projection + single-flight coalescing): 200-request burst on the live backend → **p50 43 ms / p95 506 ms / p99 507 ms**, passes the 1000 ms PRD budget (pre-opt baseline p95 4931 ms). Unique cold queries still incur the Atlas RTT (≈300–700 ms from this network).
+- ◐ E2E re-run: 10/11 passed; the OTP verify step hit a 30 s timeout while the backend briefly returned 503 from Atlas. Isolated rerun skipped because `/config` was unreachable.
+- ◐ Final full-suite rerun: 166/171 passed; the 5 failures were `MongoNetworkTimeoutError` / `PoolClearedOnNetworkError` and one socket ack timeout, not assertions.
+
+## PROMPT 22 — Launch Readiness (credential-free slice)
+- ☑ `.github/workflows/ci.yml`: lint, typecheck, shared tests, web build, backend integration gated on `MONGO_APP_URI`, `pnpm audit --prod --audit-level=high`
+- ☑ Runbooks: incident, rollback, refresh-token mass revoke, vendor outage, payment dispute, data deletion (`docs/runbooks/`)
+- ☑ Runtime launch config: isolated migrate ×2 (second run 0 new app/audit indexes) + seed ×2 (second run 0 upserts); fresh seed = 26 categories, 64 districts, 3 boost packages, both feature flags off, `geoLaunch: ["Dhaka"]`; listings **12/12** including geo create/update blocking + Dhaka publish; backend typecheck/lint clean
+- ✗ Deferred with reasons: prod infra/monitoring/backups, legal sign-off, vendor contracts, EAS/store submission, deploy + migration release wiring
+

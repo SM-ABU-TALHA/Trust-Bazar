@@ -9,5 +9,18 @@ export default defineConfig({
     // beforeEach wipes every collection over the network, which alone can
     // exceed the 10 s default hook budget on a busy Atlas cluster.
     hookTimeout: 60_000,
+    coverage: {
+      provider: 'v8',
+      include: ['src/services/**/*.ts'],
+      reporter: ['text-summary', 'json-summary'],
+      // PROMPT 21 gate: services line/statement coverage >= 80%. Function and
+      // branch targets track the measured baseline so they still catch drift.
+      thresholds: {
+        lines: 80,
+        statements: 80,
+        functions: 75,
+        branches: 65,
+      },
+    },
   },
 });

@@ -202,6 +202,43 @@ describe.skipIf(!canRun)('listings (live Atlas, trust_bazar_test_listings)', () 
     expect(mine.body.data.items[0].priceFlags).toEqual({ tooLow: false, tooHigh: true });
   });
 
+  it('allows Dhaka but blocks other districts during the geo-limited soft launch', async () => {
+    const seller = await makeSeller('+8801811111118');
+    const category = await makeCategory({ districts: ['Dhaka', 'Chattogram'] });
+    const media = await makeMedia(seller.userId);
+    await db.models.Config.create({
+      _id: 'geoLaunch',
+      value: { districts: ['Dhaka'] },
+    });
+
+    const bootstrap = await request(app).get('/api/v1/config');
+    expect(bootstrap.body.data.geoLaunch).toEqual(['Dhaka']);
+
+    const blocked = await createListing(seller.token, [media], category, {
+      district: 'Chattogram',
+    });
+    expect(blocked.status).toBe(422);
+    expect(blocked.body.detail).toBe('district_not_launched');
+
+    const allowed = await createListing(seller.token, [media], category);
+    expect(allowed.status, JSON.stringify(allowed.body)).toBe(201);
+
+    const moved = await request(app)
+      .patch(`/api/v1/listings/${allowed.body.data.id}`)
+      .set(bearer(seller.token))
+      .send({ version: 0, district: 'Chattogram' });
+    expect(moved.status).toBe(422);
+    expect(moved.body.detail).toBe('district_not_launched');
+
+    const mine = await request(app).get('/api/v1/me/listings').set(bearer(seller.token));
+    expect(mine.body.data.items[0].district).toBe('Dhaka');
+
+    const published = await request(app)
+      .post(`/api/v1/listings/${allowed.body.data.id}/publish`)
+      .set(bearer(seller.token));
+    expect(published.status, JSON.stringify(published.body)).toBe(200);
+  }, 60_000);
+
   it('rejects non-leaf categories, foreign media and quarantined media', async () => {
     const seller = await makeSeller('+8801811111102');
     const other = await makeSeller('+8801811111103');

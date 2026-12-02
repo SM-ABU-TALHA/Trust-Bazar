@@ -18,8 +18,9 @@ import { PaymentService } from '../services/payments/payment.service.js';
 
 loadEnvFile();
 
-// Live Atlas round-trips make the 5 s default too tight for multi-step flows.
-vi.setConfig({ testTimeout: 20_000 });
+// Live Atlas round-trips and PDF generation need headroom, especially under
+// coverage instrumentation and parallel files.
+vi.setConfig({ testTimeout: 60_000 });
 
 const APP_URI = process.env.MONGO_APP_URI;
 const canRun = Boolean(APP_URI);

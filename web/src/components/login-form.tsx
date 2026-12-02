@@ -6,6 +6,7 @@ import { useRouter } from '@/i18n/navigation';
 import { useSearchParams } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import type { ApiException } from '@/lib/api-client';
+import { authStore } from '@/lib/auth-store';
 import { useAuth } from '@/components/auth/auth-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -87,13 +88,17 @@ export function LoginForm() {
         typeof crypto !== 'undefined' && 'randomUUID' in crypto
           ? crypto.randomUUID()
           : `web-${Date.now()}`;
-      const res = await apiFetch<{ accessToken: string; user: User }>('/auth/otp/verify', {
+      const res = await apiFetch<{ accessToken: string }>('/auth/otp/verify', {
         method: 'POST',
         body: JSON.stringify({ otpId, code, deviceFp, platform: 'web' }),
         auth: false,
         credentials: 'include',
       });
-      login(res.accessToken, res.user);
+      // OTP verify returns only an auth summary; hydrate the full profile
+      // before publishing the user to components that read `profile`/`phone`.
+      authStore.setToken(res.accessToken);
+      const me = await apiFetch<User>('/me');
+      login(res.accessToken, me);
       push({ variant: 'success', title: t('loggedOut') });
       router.replace(next);
     } catch (err) {

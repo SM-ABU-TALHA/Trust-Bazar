@@ -90,7 +90,11 @@ export default async function MePage({
           <Link href="/seller" className={buttonClass({ variant: 'primary' })}>
             {t('seller.dashboardTitle')}
           </Link>
-        ) : null}
+        ) : (
+          <Link href="/verify/seller" className={buttonClass({ variant: 'primary' })}>
+            {t('seller.becomeSellerCta')}
+          </Link>
+        )}
         <Link href="/me/delete" className={buttonClass({ variant: 'ghost' })}>
           {t('account.deleteTitle')}
         </Link>

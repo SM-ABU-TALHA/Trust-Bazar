@@ -41,7 +41,7 @@ const CONFIG_DOCS = [
   {
     _id: 'featureFlags',
     key: 'featureFlags',
-    value: { savedSearchAlerts: true, boostCheckout: true },
+    value: { savedSearchAlerts: false, boostCheckout: false },
   },
   { _id: 'geoLaunch', key: 'geoLaunch', value: { districts: ['Dhaka'] } },
 ] as const;

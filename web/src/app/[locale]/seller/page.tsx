@@ -32,8 +32,8 @@ export default async function SellerDashboardPage({
         <Card className="p-6">
           <p className="text-ink-700">{t('becomeSellerNote')}</p>
           <div className="mt-4">
-            <Link href="/seller/listings/new" className={buttonClass()}>
-              {t('newListing')}
+            <Link href="/verify/seller" className={buttonClass()}>
+              {t('becomeSellerCta')}
             </Link>
           </div>
         </Card>
