@@ -9,10 +9,18 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
-  COOKIE_DOMAIN: z.string().min(1),
+  COOKIE_DOMAIN: z.string().default(''),
+  /** `none` (+ secure) is required when the web app is on another site, e.g. staging. */
+  COOKIE_SAME_SITE: z.enum(['lax', 'none', 'strict']).default('lax'),
+  /** Extra browser origins (comma separated) on top of the built-in allowlist. */
+  CORS_ORIGINS: z.string().optional(),
 
   MONGO_APP_URI: z.string().min(1),
   MONGO_AUDIT_URI: z.string().min(1),
+  /** When set, boot aborts unless the app connection points at this DB name. */
+  MONGO_DB_GUARD: z.string().optional(),
+  /** Same guard for the audit cluster (its DB name usually differs). */
+  MONGO_AUDIT_DB_GUARD: z.string().optional(),
   REDIS_URL: z.string().min(1),
 
   JWT_ACCESS_SECRET: z.string().min(32),

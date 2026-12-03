@@ -1,4 +1,4 @@
-/** Brand tokens mirrored from the web storefront (`web/src/app/globals.css`). */
+/** Brand tokens mirrored from the web storefront (`frontend/src/app/globals.css`). */
 export const colors = {
   brand50: '#ecfdf5',
   brand100: '#d1fae5',

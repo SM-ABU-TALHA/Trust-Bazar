@@ -9,7 +9,7 @@
 ## 0. Start Every Session Like This
 
 1. Read this file fully.
-2. Read [prompt.md](prompt.md) — build order and phase plan.
+2. Read [prompt.md](docs/planning/prompt.md) — build order and phase plan.
 3. Open only the source doc(s) relevant to the task (§2 tells you which one wins).
 4. Ask the user which parts are already built before assuming anything is missing.
 
@@ -31,14 +31,14 @@ Do **not** start coding from memory of a previous session. Docs are the contract
 
 | Topic | Authoritative file |
 |---|---|
-| Product behaviour, business rules, user stories, KPIs, limits, NFRs, permission matrix | [PRD.md](PRD.md) v1.7.1 |
-| System structure, modules, middleware order, jobs, deployment, final tech decisions | [Architecture.md](Architecture.md) v1.1 |
-| Collections, indexes, transactions, aggregations, ERD | [database.md](database.md) v1.5 |
-| Field-level schema + executable Mongoose models | [database_schema.md](database_schema.md) v1.3 |
-| HTTP contract: path, method, auth level, body, response, errors, versioning | [API_spec.md](API_spec.md) v1.2 |
-| Data flows, process/store numbering (D1–D12, P1–P8, F01–F36) | [dfd.md](dfd.md) v1.1 |
-| Build sequence and phase scope | [prompt.md](prompt.md) |
-| Legal/vendor pre-launch work | [Pre-Launch_Actions.md](Pre-Launch_Actions.md) |
+| Product behaviour, business rules, user stories, KPIs, limits, NFRs, permission matrix | [PRD.md](docs/product/PRD.md) v1.7.1 |
+| System structure, modules, middleware order, jobs, deployment, final tech decisions | [Architecture.md](docs/tech/Architecture.md) v1.1 |
+| Collections, indexes, transactions, aggregations, ERD | [database.md](docs/tech/database.md) v1.5 |
+| Field-level schema + executable Mongoose models | [database_schema.md](docs/tech/database_schema.md) v1.3 |
+| HTTP contract: path, method, auth level, body, response, errors, versioning | [API_spec.md](docs/tech/API_spec.md) v1.2 |
+| Data flows, process/store numbering (D1–D12, P1–P8, F01–F36) | [dfd.md](docs/tech/dfd.md) v1.1 |
+| Build sequence and phase scope | [prompt.md](docs/planning/prompt.md) |
+| Legal/vendor pre-launch work | [Pre-Launch_Actions.md](docs/planning/Pre-Launch_Actions.md) |
 
 **Conflict rule:** PRD wins on *what the product does*; database.md wins on *data shape*; API_spec.md wins on *HTTP details*. When two docs disagree, fix the losing doc — never silently pick one. Numeric validation limits always trace back to **PRD Appendix C**.
 
@@ -257,7 +257,7 @@ Never leave two docs contradicting each other. "No mistakes accepted" — the us
 - **Docs:** PRD v1.7.1 · Architecture v1.1 · database v1.5 · database_schema v1.3 · API_spec v1.1 · dfd v1.1 · prompt v1.0 — all cross-checked.
 - **Code:** backend build has started. **Ask the user which modules are actually complete** before treating `prompt.md` phases 1–2 as done.
 - **Not built:** web, mobile, ops console, integration/load tests.
-- **Blocked on humans:** legal counsel sign-off (prohibited-items policy, consent text, retention) and vendor contracts (Porichoy, bKash, Nagad, dual SMS). See [Pre-Launch_Actions.md](Pre-Launch_Actions.md). Item #2 (Porichoy) is a launch blocker.
+- **Blocked on humans:** legal counsel sign-off (prohibited-items policy, consent text, retention) and vendor contracts (Porichoy, bKash, Nagad, dual SMS). See [Pre-Launch_Actions.md](docs/planning/Pre-Launch_Actions.md). Item #2 (Porichoy) is a launch blocker.
 - **Stack is fixed:** do not swap Express, Next.js, MongoDB Atlas, R2/Wasabi, Upstash Redis, Socket.IO, BullMQ, zod, Mongoose, `jose` without an explicit user decision.
 
 ---

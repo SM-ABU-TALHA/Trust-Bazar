@@ -29,6 +29,15 @@ export const kycSubmissionSchema = new Schema(
       selfieId: { type: Schema.Types.ObjectId, ref: 'MediaObject', default: null },
       livenessId: { type: Schema.Types.ObjectId, ref: 'MediaObject', default: null },
     },
+    /** Applicant details from the seller form — encrypted at rest (PRD §3.1.7). */
+    applicant: {
+      nameEnc: { type: String, default: null },
+      phoneEnc: { type: String, default: null },
+      emailEnc: { type: String, default: null },
+      addressEnc: { type: String, default: null },
+      nidEnc: { type: String, default: null },
+      nidHash: { type: String, default: null },
+    },
     reviewerId: { type: Schema.Types.ObjectId, ref: 'OperatorAccount', default: null },
     /** Ops queue claim lock (5 minutes). */
     claimedBy: { type: Schema.Types.ObjectId, ref: 'OperatorAccount', default: null },

@@ -5,6 +5,7 @@ import { ZodError } from 'zod';
 import { LIMITS } from '@trust/shared/constants';
 import { sendMessageSchema } from '@trust/shared/schemas';
 import type { Config } from '../config/index.js';
+import { allowedOrigins } from '../lib/cors.js';
 import { AppError } from '../lib/errors.js';
 import type { Logger } from '../lib/logger.js';
 import type { Repositories } from '../repositories/index.js';
@@ -27,13 +28,12 @@ interface SessionShape {
  * gates apply identically. A per-connection 30 msg/min cap protects fan-out.
  */
 export function attachRealtime(server: HttpServer, deps: RealtimeDeps) {
-  const isProd = deps.config.NODE_ENV === 'production';
   const key = new TextEncoder().encode(deps.config.JWT_ACCESS_SECRET);
 
   const io = new Server(server, {
     path: '/socket.io',
     cors: {
-      origin: ['https://app.trustbazar.com', ...(isProd ? [] : ['http://localhost:3000'])],
+      origin: allowedOrigins(deps.config),
       credentials: true,
     },
   });

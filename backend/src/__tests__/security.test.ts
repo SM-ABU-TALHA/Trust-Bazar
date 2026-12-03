@@ -117,6 +117,37 @@ describe.skipIf(!canRun)('security pass (live Atlas, trust_bazar_test_security)'
     expect(allowed.headers['access-control-allow-credentials']).toBe('true');
   });
 
+  it('allows extra staging origins from CORS_ORIGINS', async () => {
+    const stagingApp = createApp(
+      {
+        ...config,
+        CORS_ORIGINS: 'https://trust-bazar-web.onrender.com',
+      } as unknown as Config,
+      createLogger(config),
+      {
+        appDb: () => testDb,
+        repos: db.repos,
+        kv: memoryKv(),
+        sms,
+        rateStore: memoryRateLimitStore(),
+      },
+    );
+
+    const allowed = await request(stagingApp)
+      .options('/api/v1/config')
+      .set('Origin', 'https://trust-bazar-web.onrender.com')
+      .set('Access-Control-Request-Method', 'GET');
+    expect(allowed.headers['access-control-allow-origin']).toBe(
+      'https://trust-bazar-web.onrender.com',
+    );
+
+    const denied = await request(stagingApp)
+      .options('/api/v1/config')
+      .set('Origin', 'https://evil.example')
+      .set('Access-Control-Request-Method', 'GET');
+    expect(denied.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
   it('exposes rate-limit headers and rejects the cooldown retry', async () => {
     const first = await request(app)
       .post('/api/v1/auth/otp/request')

@@ -179,10 +179,13 @@ function refreshCookieOptions(config: Config): CookieOptions {
   const useDomain =
     config.NODE_ENV === 'production' && domain !== '' && !['localhost', '127.0.0.1'].includes(domain);
 
+  const sameSite = config.COOKIE_SAME_SITE ?? 'lax';
   return {
     httpOnly: true,
-    secure: config.NODE_ENV === 'production',
-    sameSite: 'lax',
+    // `none` only works together with `secure`, so staging (cross-site web)
+    // forces secure even if NODE_ENV is not production.
+    secure: config.NODE_ENV === 'production' || sameSite === 'none',
+    sameSite,
     path: '/',
     ...(useDomain ? { domain } : {}),
     maxAge: REFRESH_TTL_SEC * 1000,

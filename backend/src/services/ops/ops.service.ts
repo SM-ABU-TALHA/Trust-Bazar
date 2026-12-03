@@ -1,7 +1,8 @@
 import { Types } from 'mongoose';
-import { SLA } from '@trust/shared/constants';
+import { LIMITS, SLA } from '@trust/shared/constants';
 import type { ConfigUpdateInput, KycDecisionInput } from '@trust/shared/schemas';
 import type { Config } from '../../config/index.js';
+import { decryptPii, encryptPii } from '../../lib/crypto.js';
 import { err } from '../../lib/errors.js';
 import type { Logger } from '../../lib/logger.js';
 import { verifyOperatorPassword } from '../../lib/operator-password.js';
@@ -11,7 +12,9 @@ import { isOperatorIpAllowed } from '../../middleware/require-operator.js';
 import type { Repositories } from '../../repositories/index.js';
 import { appendAudit, listAudit, type AuditQuery } from '../audit/audit.service.js';
 import { signOperatorToken } from '../auth/tokens.js';
+import { IMAGE_EXT, type ImageMime } from '../../lib/image.js';
 import type { ModerationService } from '../moderation/moderation.service.js';
+import { MediaService } from '../media/media.service.js';
 import type { NotificationService } from '../notifications/notification.service.js';
 import type { PaymentService } from '../payments/payment.service.js';
 
@@ -51,6 +54,14 @@ interface KycDoc {
     selfieId?: Types.ObjectId;
     livenessId?: Types.ObjectId;
   };
+  applicant?: {
+    nameEnc?: string | null;
+    phoneEnc?: string | null;
+    emailEnc?: string | null;
+    addressEnc?: string | null;
+    nidEnc?: string | null;
+    nidHash?: string | null;
+  } | null;
   claimedBy?: Types.ObjectId | null;
   lockUntil?: Date | null;
   createdAt?: Date;
@@ -88,9 +99,10 @@ export class OpsService {
     }
 
     const passwordValid = await verifyOperatorPassword(password, operator.passwordHash);
+    const { secret: totpSecret, legacy } = this.readTotpSecret(operator.totpSecretEnc);
     let totpValid = false;
     try {
-      totpValid = passwordValid && verifyTotp(operator.totpSecretEnc, totp);
+      totpValid = passwordValid && verifyTotp(totpSecret, totp);
     } catch {
       totpValid = false;
     }
@@ -98,9 +110,15 @@ export class OpsService {
       throw err.unauthenticated('invalid_operator_credentials');
     }
 
+    const updates: Record<string, unknown> = { lastLoginAt: new Date() };
+    // Rows created before encryption existed hold plaintext base32; upgrade
+    // them in place on the first successful login.
+    if (legacy) {
+      updates.totpSecretEnc = encryptPii(totpSecret, this.deps.config.ENCRYPTION_KEY);
+    }
     await this.repos.operatorAccounts.updateOne(
       { _id: operator._id } as never,
-      { $set: { lastLoginAt: new Date() } } as never,
+      { $set: updates } as never,
     );
 
     const token = await signOperatorToken(this.deps.config, {
@@ -113,6 +131,16 @@ export class OpsService {
       role: operator.role,
       expiresAt: new Date(Date.now() + 15 * 60_000),
     };
+  }
+
+  /** Encrypted envelope (`v1.…`) or legacy plaintext base32 — fail closed otherwise. */
+  private readTotpSecret(stored: string): { secret: string; legacy: boolean } {
+    if (!stored.startsWith('v1.')) return { secret: stored, legacy: true };
+    try {
+      return { secret: decryptPii(stored, this.deps.config.ENCRYPTION_KEY), legacy: false };
+    } catch {
+      return { secret: '', legacy: false };
+    }
   }
 
   // ── KYC queue ──────────────────────────────────────────────────────────────
@@ -171,6 +199,8 @@ export class OpsService {
     const row = (await this.repos.kycSubmissions.findById(kycId)) as unknown as KycDoc | null;
     if (!row) throw err.notFound('kyc_not_found');
 
+    const applicant = this.decryptApplicant(row.applicant);
+
     const mediaIds: [string, Types.ObjectId][] = [
       ['front', row.media?.frontId],
       ['back', row.media?.backId],
@@ -210,7 +240,7 @@ export class OpsService {
         action: 'kyc.document_view',
         entityType: 'kycSubmission',
         entityId: String(row._id),
-        after: { userId: String(row.userId), scope: row.scope, document },
+        after: { userId: String(row.userId), scope: row.scope, document, applicant: Boolean(applicant) },
       });
     }
 
@@ -224,6 +254,7 @@ export class OpsService {
       claimedBy: row.claimedBy ? String(row.claimedBy) : null,
       lockUntil: row.lockUntil ?? null,
       documents: urls,
+      applicant,
       createdAt: row.createdAt ?? null,
       slaDue: row.createdAt
         ? new Date(row.createdAt.getTime() + SLA.kycReviewHours * HOUR)
@@ -231,8 +262,103 @@ export class OpsService {
     };
   }
 
-  async decideKyc(operatorId: string, kycId: string, input: KycDecisionInput) {
+  /** Reviewer-visible applicant PII — decrypted on demand, never logged. */
+  private decryptApplicant(applicant?: KycDoc['applicant']) {
+    if (!applicant) return null;
+    const key = this.deps.config.ENCRYPTION_KEY;
+    const dec = (value?: string | null) => {
+      if (!value) return null;
+      try {
+        return decryptPii(value, key);
+      } catch {
+        return null;
+      }
+    };
+    return {
+      name: dec(applicant.nameEnc),
+      phone: dec(applicant.phoneEnc),
+      email: dec(applicant.emailEnc),
+      address: dec(applicant.addressEnc),
+      nidNumber: dec(applicant.nidEnc),
+    };
+  }
+
+  /**
+   * Reviewer-supplied replacement for a KYC document slot (assisted KYC).
+   * The bytes run through the same scan/re-encode pipeline as a user upload,
+   * the submission returns to `pending`, and the action is audited.
+   */
+  async uploadKycDocument(
+    operatorId: string,
+    kycId: string,
+    slot: 'front' | 'back' | 'selfie',
+    contentType: string,
+    bytes: Buffer,
+  ) {
     const row = (await this.repos.kycSubmissions.findById(kycId)) as unknown as KycDoc | null;
+    if (!row) throw err.notFound('kyc_not_found');
+    if (!['pending', 'pending-vendor'].includes(row.status)) {
+      throw err.conflict('kyc_already_decided');
+    }
+    if (!Buffer.isBuffer(bytes) || bytes.length === 0) {
+      throw err.validation([{ field: 'body', code: 'custom', message: 'empty_body' }]);
+    }
+    if (contentType !== 'image/jpeg' && contentType !== 'image/png') {
+      throw err.validation([
+        { field: 'contentType', code: 'custom', message: 'unsupported_media_type' },
+      ]);
+    }
+    if (bytes.length > LIMITS.kyc.documentMaxBytes) throw err.businessRule('file_too_large');
+
+    const mediaId = new Types.ObjectId();
+    const key = `incoming/kyc/${mediaId.toString()}.${IMAGE_EXT[contentType as ImageMime]}`;
+    await this.repos.mediaObjects.insert({
+      _id: mediaId,
+      ownerId: row.userId,
+      purpose: 'kyc',
+      r2Key: key,
+      contentType,
+      status: 'uploaded',
+    } as never);
+    await this.deps.storage.write({ key, purpose: 'kyc', body: bytes });
+
+    const media = new MediaService({
+      config: this.deps.config,
+      repos: this.repos,
+      storage: this.deps.storage,
+      logger: this.deps.logger,
+    });
+    const scanned = await media.process(mediaId.toString());
+    if (scanned.status !== 'clean') throw err.businessRule('media_not_clean');
+
+    const slotKey =
+      slot === 'front' ? 'media.frontId' : slot === 'back' ? 'media.backId' : 'media.selfieId';
+    const previousId =
+      slot === 'front'
+        ? row.media?.frontId
+        : slot === 'back'
+          ? row.media?.backId
+          : row.media?.selfieId;
+
+    await this.repos.kycSubmissions.raw.updateOne(
+      { _id: row._id },
+      { $set: { [slotKey]: mediaId, status: 'pending', reasonCode: null } },
+    );
+
+    await appendAudit(this.repos, {
+      actor: 'operator',
+      actorId: operatorId,
+      action: 'kyc.operator_document_upload',
+      entityType: 'kycSubmission',
+      entityId: String(row._id),
+      before: { slot, mediaId: previousId ? String(previousId) : null },
+      after: { slot, mediaId: mediaId.toString(), status: 'pending' },
+    });
+
+    return { slot, mediaId: mediaId.toString(), status: 'pending' as const };
+  }
+
+  async decideKyc(operatorId: string, kycId: string, input: KycDecisionInput) {    const row = (await this.repos.kycSubmissions.findById(kycId)) as unknown as KycDoc | null;
     if (!row) throw err.notFound('kyc_not_found');
     if (row.claimedBy && String(row.claimedBy) !== operatorId && row.lockUntil && row.lockUntil > new Date()) {
       throw err.conflict('kyc_claimed');

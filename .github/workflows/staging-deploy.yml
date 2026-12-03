@@ -1,0 +1,114 @@
+name: Staging deploy
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+concurrency:
+  group: staging-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: Lint, typecheck, shared tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Shared package tests
+        run: pnpm -C packages/shared test
+
+  deploy:
+    name: Trigger Render deploys
+    needs: gates
+    runs-on: ubuntu-latest
+    steps:
+      # Hooks are optional so the workflow stays green before staging exists.
+      - name: Deploy API and web
+        env:
+          API_HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
+          WEB_HOOK: ${{ secrets.RENDER_WEB_DEPLOY_HOOK }}
+        run: |
+          set -eu
+          trigger() {
+            name="$1"
+            hook="$2"
+            if [ -z "$hook" ]; then
+              echo "::warning::$name deploy hook is not configured; skipping."
+              return 0
+            fi
+            curl -fsS -X POST "$hook" > /dev/null
+            echo "$name deploy triggered."
+          }
+          trigger "API" "$API_HOOK"
+          trigger "Web" "$WEB_HOOK"
+
+  smoke:
+    name: Staging smoke
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for API health, check CORS and web
+        env:
+          API_URL: ${{ vars.STAGING_API_URL }}
+          WEB_URL: ${{ vars.STAGING_WEB_URL }}
+        run: |
+          set -eu
+          if [ -z "${API_URL:-}" ]; then
+            echo "::warning::STAGING_API_URL repository variable is not set; skipping smoke."
+            exit 0
+          fi
+
+          healthy=0
+          for attempt in $(seq 1 40); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/healthz" || true)
+            if [ "$code" = "200" ]; then
+              healthy=1
+              echo "API healthy after $attempt attempt(s)."
+              break
+            fi
+            echo "attempt $attempt: /healthz -> $code"
+            sleep 15
+          done
+          if [ "$healthy" != "1" ]; then
+            echo "::error::API did not become healthy within the timeout."
+            exit 1
+          fi
+
+          curl -fsS "$API_URL/config" > /dev/null
+
+          if [ -n "${WEB_URL:-}" ]; then
+            headers=$(mktemp)
+            curl -s -D "$headers" -o /dev/null -X OPTIONS \
+              -H "Origin: $WEB_URL" \
+              -H "Access-Control-Request-Method: GET" \
+              "$API_URL/config"
+            if ! grep -qi "^access-control-allow-origin: *$WEB_URL" "$headers"; then
+              echo "::error::CORS did not allow the web origin $WEB_URL."
+              exit 1
+            fi
+            curl -fsS "$WEB_URL" > /dev/null
+            echo "Web reachable and CORS allows $WEB_URL."
+          fi

@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src scripts",
     "test": "vitest run --passWithNoTests",
     "test:coverage": "vitest run --coverage",
     "migrate": "tsx scripts/migrate.ts",
     "seed": "tsx scripts/seed.ts",
+    "operator:create": "tsx scripts/create-operator.ts",
     "atlas:search": "tsx scripts/atlas-search.ts",
     "search:poc": "tsx scripts/search-poc.ts",
     "healthcheck": "tsx scripts/healthcheck-vendors.ts"

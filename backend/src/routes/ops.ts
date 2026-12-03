@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { z } from 'zod';
 import {
   appealDecisionSchema,
@@ -17,6 +17,7 @@ import type { Repositories } from '../repositories/index.js';
 import type { OpsService } from '../services/ops/ops.service.js';
 
 const idParams = z.object({ id: z.string().regex(/^[a-f\d]{24}$/i, 'invalid_id') });
+const kycSlotQuery = z.object({ slot: z.enum(['front', 'back', 'selfie']) });
 
 const auditQuerySchema = z.object({
   entityType: z.string().trim().max(40).optional(),
@@ -88,6 +89,26 @@ export function opsRoutes(deps: OpsRouteDeps): Router {
     validate({ params: idParams, body: kycDecisionSchema }),
     ah(async (req, res) => {
       const result = await deps.ops.decideKyc(req.operator!.id, req.params.id as string, req.body);
+      res.json({ data: result, meta: { requestId: req.id } });
+    }),
+  );
+
+  router.post(
+    '/ops/kyc/:id/documents',
+    asKyc,
+    express.raw({ type: () => true, limit: '5mb' }),
+    validate({ params: idParams, query: kycSlotQuery }),
+    ah(async (req, res) => {
+      const { slot } = req.query as z.infer<typeof kycSlotQuery>;
+      const contentType =
+        (req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+      const result = await deps.ops.uploadKycDocument(
+        req.operator!.id,
+        req.params.id as string,
+        slot,
+        contentType,
+        Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+      );
       res.json({ data: result, meta: { requestId: req.id } });
     }),
   );

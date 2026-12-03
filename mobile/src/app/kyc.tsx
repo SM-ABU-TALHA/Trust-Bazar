@@ -2,7 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Badge, Button, Card, Heading, Notice, Screen, SectionTitle } from '@/components/ui';
+import { Badge, Button, Card, Heading, Notice, Screen, SectionTitle, TextField } from '@/components/ui';
 import { ApiError, apiData } from '@/lib/api';
 import { uploadImage } from '@/lib/media';
 import { colors, spacing, text } from '@/lib/theme';
@@ -35,6 +35,25 @@ export default function KycScreen() {
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+  const [details, setDetails] = useState({
+    sellerName: '',
+    phone: '',
+    email: '',
+    address: '',
+    nidNumber: '',
+  });
+
+  const nameOk = details.sellerName.trim().length >= 2;
+  const phoneOk = /^(?:\+?880|0)1[3-9]\d{8}$/.test(details.phone.replace(/[\s-]/g, ''));
+  const emailOk =
+    details.email.trim() === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email.trim());
+  const addressOk = details.address.trim().length >= 5;
+  const nidOk = /^(\d{10}|\d{13})$/.test(details.nidNumber.trim());
+  const detailsOk = nameOk && phoneOk && emailOk && addressOk && nidOk;
+
+  const updateDetail = (key: keyof typeof details) => (value: string) =>
+    setDetails((current) => ({ ...current, [key]: value }));
 
   const load = useCallback(async () => {
     try {
@@ -82,6 +101,11 @@ export default function KycScreen() {
       setError('NID front and back are required.');
       return;
     }
+    if (scope === 'seller' && !detailsOk) {
+      setAttempted(true);
+      setError('Please complete the seller details correctly.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -113,6 +137,11 @@ export default function KycScreen() {
             nidBackMediaId,
             selfieMediaId,
             consentVersion: CONSENT_VERSION,
+            sellerName: details.sellerName.trim(),
+            phone: details.phone.trim(),
+            ...(details.email.trim() ? { email: details.email.trim() } : {}),
+            address: details.address.trim(),
+            nidNumber: details.nidNumber.trim(),
           },
         });
       }
@@ -122,6 +151,8 @@ export default function KycScreen() {
       setBack(null);
       setSelfie(null);
       setScope(null);
+      setAttempted(false);
+      setDetails({ sellerName: '', phone: '', email: '', address: '', nidNumber: '' });
       await load();
     } catch (caught) {
       const apiError = caught instanceof ApiError ? caught : null;
@@ -186,6 +217,47 @@ export default function KycScreen() {
 
       {scope ? (
         <Card>
+          {scope === 'seller' ? (
+            <>
+              <TextField
+                label="Full name"
+                value={details.sellerName}
+                onChangeText={updateDetail('sellerName')}
+                autoCapitalize="words"
+                error={attempted && !nameOk ? 'Enter your full name.' : null}
+              />
+              <TextField
+                label="Phone number"
+                value={details.phone}
+                onChangeText={updateDetail('phone')}
+                keyboardType="phone-pad"
+                placeholder="01XXXXXXXXX"
+                error={attempted && !phoneOk ? 'Enter a valid Bangladeshi mobile number.' : null}
+              />
+              <TextField
+                label="Email (optional)"
+                value={details.email}
+                onChangeText={updateDetail('email')}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                error={attempted && !emailOk ? 'Enter a valid email address.' : null}
+              />
+              <TextField
+                label="NID number"
+                value={details.nidNumber}
+                onChangeText={updateDetail('nidNumber')}
+                keyboardType="number-pad"
+                error={attempted && !nidOk ? 'NID must be 10 or 13 digits.' : null}
+              />
+              <TextField
+                label="Address"
+                value={details.address}
+                onChangeText={updateDetail('address')}
+                multiline
+                error={attempted && !addressOk ? 'Enter your address.' : null}
+              />
+            </>
+          ) : null}
           <UploadRow
             label="NID front"
             value={front ? 'Attached' : 'Not attached'}

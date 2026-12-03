@@ -1,5 +1,6 @@
 import mongoose, { Types, type Connection } from 'mongoose';
 import type { Express } from 'express';
+import sharp from 'sharp';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from '../config/index.js';
@@ -8,6 +9,7 @@ import { createDbContext, type DbContext } from '../db/context.js';
 import { APP_INDEXES } from '../db/indexes.js';
 import { createApp } from '../app.js';
 import { loadEnvFile } from '../lib/env.js';
+import { encryptPii } from '../lib/crypto.js';
 import { memoryKv, type KvStore } from '../lib/kv.js';
 import { createLogger } from '../lib/logger.js';
 import type { SmsMessage, SmsSender } from '../lib/sms.js';
@@ -153,7 +155,7 @@ async function seedOperator(input: { role: string; email: string; ipAllowlist?: 
   const doc = await db.models.OperatorAccount.create({
     email: input.email,
     role: input.role,
-    totpSecretEnc: SECRET,
+    totpSecretEnc: encryptPii(SECRET, config.ENCRYPTION_KEY),
     passwordHash: await hashOperatorPassword(PASSWORD),
     active: true,
     ipAllowlist: input.ipAllowlist ?? [],
@@ -186,6 +188,13 @@ function wrongTotp(secret: string): string {
 async function seedKyc(
   userId: string,
   media?: { frontId?: Types.ObjectId; backId?: Types.ObjectId },
+  applicant?: {
+    name: string;
+    phone: string;
+    email: string;
+    address: string;
+    nidNumber: string;
+  },
 ) {
   const doc = await db.models.KycSubmission.create({
     userId: new Types.ObjectId(userId),
@@ -193,6 +202,18 @@ async function seedKyc(
     attempt: 1,
     status: 'pending',
     media: media ?? { frontId: new Types.ObjectId(), backId: new Types.ObjectId() },
+    ...(applicant
+      ? {
+          applicant: {
+            nameEnc: encryptPii(applicant.name, config.ENCRYPTION_KEY),
+            phoneEnc: encryptPii(applicant.phone, config.ENCRYPTION_KEY),
+            emailEnc: encryptPii(applicant.email, config.ENCRYPTION_KEY),
+            addressEnc: encryptPii(applicant.address, config.ENCRYPTION_KEY),
+            nidEnc: encryptPii(applicant.nidNumber, config.ENCRYPTION_KEY),
+            nidHash: 'deadbeefdeadbeef',
+          },
+        }
+      : {}),
     consentVersion: 'v1',
   });
   return String((doc as unknown as { _id: unknown })._id);
@@ -272,6 +293,27 @@ describe.skipIf(!canRun)('ops console (live Atlas, trust_bazar_test_ops)', () =>
     const broken = await postOpsLogin(app, 'broken@trust.local', wrongTotp(''));
     expect(broken.status).toBe(401);
     expect(broken.body.detail).toBe('invalid_operator_credentials');
+  });
+
+  it('accepts a legacy plaintext TOTP secret and re-encrypts it on login', async () => {
+    const email = 'legacy-totp@trust.local';
+    await db.models.OperatorAccount.create({
+      email,
+      role: 'kycReviewer',
+      totpSecretEnc: SECRET,
+      passwordHash: await hashOperatorPassword(PASSWORD),
+      active: true,
+      ipAllowlist: [],
+    });
+
+    const res = await postOpsLogin(app, email, generateTotp(SECRET));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+
+    const row = (await db.models.OperatorAccount.findOne({ email }).lean()) as unknown as {
+      totpSecretEnc: string;
+    };
+    expect(row.totpSecretEnc).not.toBe(SECRET);
+    expect(row.totpSecretEnc.startsWith('v1.')).toBe(true);
   });
 
   it('enforces the global and per-operator IP allowlists at login', async () => {
@@ -375,7 +417,13 @@ describe.skipIf(!canRun)('ops console (live Atlas, trust_bazar_test_ops)', () =>
         status: 'clean',
       },
     ]);
-    const kycId = await seedKyc(applicant.userId, { frontId, backId });
+    const kycId = await seedKyc(applicant.userId, { frontId, backId }, {
+      name: 'Rahim Uddin',
+      phone: '+8801712345678',
+      email: 'rahim@example.com',
+      address: 'House 12, Road 5, Dhanmondi, Dhaka',
+      nidNumber: '1990123456789',
+    });
 
     const res = await request(app).get(`/api/v1/ops/kyc/${kycId}`).set(bearer(token));
     expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -386,6 +434,13 @@ describe.skipIf(!canRun)('ops console (live Atlas, trust_bazar_test_ops)', () =>
     expect(res.body.data.lockUntil).toBeNull();
     expect(res.body.data.createdAt).toBeTruthy();
     expect(res.body.data.slaDue).toBeTruthy();
+    expect(res.body.data.applicant).toEqual({
+      name: 'Rahim Uddin',
+      phone: '+8801712345678',
+      email: 'rahim@example.com',
+      address: 'House 12, Road 5, Dhanmondi, Dhaka',
+      nidNumber: '1990123456789',
+    });
 
     const audits = await testDb
       .collection('auditEvents')
@@ -424,6 +479,74 @@ describe.skipIf(!canRun)('ops console (live Atlas, trust_bazar_test_ops)', () =>
       .toArray();
     expect(unsignedAudits).toHaveLength(1);
     expect(unsignedAudits[0]?.after).toMatchObject({ document: null });
+  });
+
+  it('lets a reviewer upload a replacement KYC document and reopens the submission', async () => {
+    const reviewerEmail = 'kyc-upload@trust.local';
+    await seedOperator({ role: 'kycReviewer', email: reviewerEmail });
+    const token = await opsLogin(reviewerEmail);
+
+    const applicant = await login('+8801910000031');
+    const kycId = await seedKyc(applicant.userId);
+    await db.models.KycSubmission.updateOne(
+      { _id: new Types.ObjectId(kycId) },
+      { $set: { status: 'pending-vendor' } },
+    );
+
+    const png = await sharp({
+      create: { width: 1200, height: 900, channels: 3, background: '#ffffff' },
+    })
+      .png()
+      .toBuffer();
+
+    const upload = await request(app)
+      .post(`/api/v1/ops/kyc/${kycId}/documents?slot=selfie`)
+      .set(bearer(token))
+      .set('Content-Type', 'image/png')
+      .send(png);
+    expect(upload.status, JSON.stringify(upload.body)).toBe(200);
+    expect(upload.body.data).toMatchObject({ slot: 'selfie', status: 'pending' });
+
+    const detail = await request(app).get(`/api/v1/ops/kyc/${kycId}`).set(bearer(token));
+    expect(detail.status, JSON.stringify(detail.body)).toBe(200);
+    expect(detail.body.data.status).toBe('pending');
+    expect(typeof detail.body.data.documents.selfie).toBe('string');
+
+    const audits = await testDb
+      .collection('auditEvents')
+      .find({
+        action: 'kyc.operator_document_upload',
+        entityId: new Types.ObjectId(kycId),
+      })
+      .toArray();
+    expect(audits).toHaveLength(1);
+    expect(audits[0]?.after).toMatchObject({ slot: 'selfie', status: 'pending' });
+  });
+
+  it('refuses document uploads on an already decided submission', async () => {
+    const reviewerEmail = 'kyc-upload-locked@trust.local';
+    await seedOperator({ role: 'kycReviewer', email: reviewerEmail });
+    const token = await opsLogin(reviewerEmail);
+
+    const applicant = await login('+8801910000032');
+    const kycId = await seedKyc(applicant.userId);
+    await db.models.KycSubmission.updateOne(
+      { _id: new Types.ObjectId(kycId) },
+      { $set: { status: 'approved' } },
+    );
+
+    const png = await sharp({
+      create: { width: 1200, height: 900, channels: 3, background: '#ffffff' },
+    })
+      .png()
+      .toBuffer();
+
+    const upload = await request(app)
+      .post(`/api/v1/ops/kyc/${kycId}/documents?slot=front`)
+      .set(bearer(token))
+      .set('Content-Type', 'image/png')
+      .send(png);
+    expect(upload.status).toBe(409);
   });
 
   it('keeps auditEvents append-only through the model hooks', async () => {

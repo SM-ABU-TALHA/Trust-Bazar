@@ -231,6 +231,7 @@ export class KycService {
     if (recent >= MAX_ATTEMPTS) throw err.businessRule('kyc_attempt_limit');
 
     const txnId = `tb-${new Types.ObjectId().toString()}`;
+    const applicant = sellerInput ? this.encryptApplicant(sellerInput) : null;
     const submission = await repos.kycSubmissions.insert({
       userId: user._id,
       scope,
@@ -244,6 +245,7 @@ export class KycService {
         selfieId: selfie?._id ?? null,
         livenessId: null,
       },
+      ...(applicant ? { applicant } : {}),
       consentVersion: input.consentVersion,
     } as never);
 
@@ -293,6 +295,20 @@ export class KycService {
       submissionId: String((submission as { _id?: unknown })._id ?? ''),
       status,
       attempt: recent + 1,
+    };
+  }
+
+  /** Applicant PII never lands in plaintext — encrypt at rest, hash the NID. */
+  private encryptApplicant(input: KycSellerInput) {
+    const { config } = this.deps;
+    const enc = (value?: string) => (value ? encryptPii(value, config.ENCRYPTION_KEY) : null);
+    return {
+      nameEnc: enc(input.sellerName),
+      phoneEnc: enc(input.phone),
+      emailEnc: enc(input.email),
+      addressEnc: enc(input.address),
+      nidEnc: enc(input.nidNumber),
+      nidHash: input.nidNumber ? hmacHex(input.nidNumber, config.PEPPER) : null,
     };
   }
 

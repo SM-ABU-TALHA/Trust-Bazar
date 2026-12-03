@@ -11,6 +11,11 @@ out/
 .env
 .env.*
 !.env.example
+!.env.staging.example
+
+# Local media blobs and test fixtures must never reach the repo.
+.storage/
+.storage-test/
 
 *.log
 npm-debug.log*

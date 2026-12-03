@@ -4,6 +4,7 @@ import {
   dateOfBirthSchema,
   normalizeBanglaDigits,
   objectIdSchema,
+  phoneSchema,
 } from './common.js';
 
 /**
@@ -17,12 +18,27 @@ export const nidNumberSchema = z
   .refine((value) => /^(\d{10}|\d{13})$/.test(value), { message: 'invalid_nid' })
   .refine((value) => !/^(\d)\1+$/.test(value), { message: 'invalid_nid' });
 
+/** Blank optional email is treated as "not provided" rather than invalid. */
+const optionalEmailSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().trim().toLowerCase().email('invalid_email').max(120).optional(),
+);
+
 export const kycSellerSchema = z.object({
   nidFrontMediaId: objectIdSchema,
   nidBackMediaId: objectIdSchema,
   selfieMediaId: objectIdSchema,
   livenessId: z.string().min(1).max(128).optional(),
   consentVersion: consentVersionSchema,
+  /**
+   * Applicant details. Optional at the API layer so the mobile flow (media
+   * only) keeps working; the web seller form requires them.
+   */
+  sellerName: z.string().trim().min(2, 'invalid_name').max(120).optional(),
+  phone: phoneSchema.optional(),
+  email: optionalEmailSchema,
+  address: z.string().trim().min(5, 'invalid_address').max(300).optional(),
+  nidNumber: nidNumberSchema.optional(),
 });
 export type KycSellerInput = z.infer<typeof kycSellerSchema>;
 

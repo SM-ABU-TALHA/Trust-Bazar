@@ -7,6 +7,7 @@ import { pinoHttp } from 'pino-http';
 import type { Db } from 'mongodb';
 import type { Config } from './config/index.js';
 import { ah } from './lib/async-handler.js';
+import { allowedOrigins } from './lib/cors.js';
 import type { KvStore } from './lib/kv.js';
 import type { Logger } from './lib/logger.js';
 import type { SmsSender } from './lib/sms.js';
@@ -42,7 +43,7 @@ export function createApp(config: Config, logger: Logger, deps: AppDeps): Expres
   app.use(helmet());
   app.use(
     cors({
-      origin: ['https://app.trustbazar.com', ...(isProd ? [] : ['http://localhost:3000'])],
+      origin: allowedOrigins(config),
       credentials: true, // httpOnly refresh cookies (Architecture §9.2)
     }),
   );

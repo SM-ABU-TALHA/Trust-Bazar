@@ -33,6 +33,31 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  // Guard against pointing a non-production environment at the wrong cluster
+  // (e.g. staging URI left on the production database).
+  if (config.MONGO_DB_GUARD || config.MONGO_AUDIT_DB_GUARD) {
+    const appDbName = mongo.appDb.databaseName;
+    const auditDbName = mongo.audit?.db?.databaseName ?? null;
+    const appMismatch = Boolean(config.MONGO_DB_GUARD) && appDbName !== config.MONGO_DB_GUARD;
+    // Audit is fail-soft by design, so only enforce when it connected.
+    const auditMismatch =
+      Boolean(config.MONGO_AUDIT_DB_GUARD) &&
+      auditDbName !== null &&
+      auditDbName !== config.MONGO_AUDIT_DB_GUARD;
+    if (appMismatch || auditMismatch) {
+      logger.fatal(
+        {
+          expectedApp: config.MONGO_DB_GUARD ?? null,
+          expectedAudit: config.MONGO_AUDIT_DB_GUARD ?? null,
+          app: appDbName,
+          audit: auditDbName,
+        },
+        'MONGO_DB_GUARD mismatch — refusing to run',
+      );
+      process.exit(1);
+    }
+  }
+
   initRedis(config.REDIS_URL, (message) =>
     logger.error({ err: message }, 'redis unreachable — degraded mode (memory fallbacks)'),
   );
