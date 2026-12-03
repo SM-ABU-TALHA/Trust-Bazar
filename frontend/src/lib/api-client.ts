@@ -79,10 +79,24 @@ export async function apiFetchWithMeta<T, M = unknown>(
     headers.set('Content-Type', 'application/json');
   }
 
-  const doRequest = (authHeader: string | null): Promise<Response> => {
+  const doRequest = async (authHeader: string | null): Promise<Response> => {
     const reqHeaders = new Headers(headers);
     if (authHeader) reqHeaders.set('Authorization', authHeader);
-    return fetch(`${API_BASE}${path}`, { ...init, headers: reqHeaders, credentials: 'include' });
+    try {
+      return await fetch(`${API_BASE}${path}`, {
+        ...init,
+        headers: reqHeaders,
+        credentials: 'include',
+      });
+    } catch {
+      // Network/DNS/CORS failures are not HTTP responses. Normalise them so
+      // every caller can rely on `err instanceof ApiException`.
+      throw new ApiException({
+        status: 0,
+        code: 'network_error',
+        message: 'Could not reach the API. Check your connection and try again.',
+      });
+    }
   };
 
   let res = await doRequest(null);

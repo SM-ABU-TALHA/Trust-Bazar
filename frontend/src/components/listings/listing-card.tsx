@@ -19,7 +19,7 @@ export function ListingCard({
   const t = useTranslations();
 
   return (
-    <article className="group overflow-hidden rounded-xl border border-line bg-surface shadow-card transition-shadow hover:shadow-raised">
+    <article className="group overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition duration-200 hover:-translate-y-0.5 hover:shadow-raised">
       <Link href={`/listings/${listing.id}`} className="block no-underline">
         <div className="relative aspect-[4/3] bg-ink-100">
           {listing.heroMediaUrl ? (

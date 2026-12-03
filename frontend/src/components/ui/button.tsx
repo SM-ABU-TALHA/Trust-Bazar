@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'inverse' | 'ghostOnDark';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 const BASE =
@@ -13,6 +13,9 @@ const VARIANTS: Record<ButtonVariant, string> = {
   secondary: 'border border-brand-700 bg-surface text-brand-800 hover:bg-brand-50',
   ghost: 'text-ink-700 hover:bg-ink-100',
   danger: 'bg-danger-600 text-white hover:bg-danger-700',
+  // On a dark/coloured surface (e.g. the home hero).
+  inverse: 'bg-white text-brand-900 shadow-lg shadow-brand-950/20 hover:bg-brand-50',
+  ghostOnDark: 'text-white hover:bg-white/10',
 };
 
 const SIZES: Record<ButtonSize, string> = {

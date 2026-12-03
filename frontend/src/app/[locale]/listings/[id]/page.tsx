@@ -191,7 +191,7 @@ export default async function ListingPage({
             </Link>
           </Card>
 
-          <ContactCta />
+          <ContactCta listingId={listing.id} sellerId={listing.seller.id} />
 
           <Card className="space-y-3 p-4">
             <h2 className="text-base">{t('listing.mapTitle')}</h2>

@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
 import { ListingCard } from '@/components/listings/listing-card';
 import type { Locale } from '@/lib/format';
 import type { ListingCard as ListingCardData } from '@/lib/types';
@@ -44,11 +45,19 @@ export function TrendingRail({
           </h2>
           <p className="text-sm text-ink-500">{t('home.trendingSubtitle')}</p>
         </div>
-        {isFetching ? (
-          <span className="text-xs text-ink-400" aria-live="polite">
-            {t('common.loading')}
-          </span>
-        ) : null}
+        <div className="flex items-center gap-3">
+          {isFetching ? (
+            <span className="text-xs text-ink-400" aria-live="polite">
+              {t('common.loading')}
+            </span>
+          ) : null}
+          <Link
+            href="/search"
+            className="rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-brand-700 no-underline shadow-card transition hover:border-brand-300 hover:text-brand-800 hover:no-underline"
+          >
+            {t('common.viewAll')}
+          </Link>
+        </div>
       </div>
 
       {items.length === 0 ? (
