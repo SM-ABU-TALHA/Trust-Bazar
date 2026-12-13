@@ -146,7 +146,21 @@ export class MediaService {
     try {
       buffer = await storage.read({ key: media.r2Key, purpose: media.purpose });
     } catch (error) {
-      if (error instanceof StorageObjectMissing) throw err.businessRule('upload_missing');
+      if (error instanceof StorageObjectMissing) {
+        // Non-retryable: leaving it in 'scanning' makes the 1-minute sweeper
+        // retry a missing upload forever, so fail closed right away.
+        await repos.mediaObjects.raw.updateOne(
+          { _id: media._id },
+          {
+            $set: {
+              status: 'quarantined',
+              scanProvider: 'builtin',
+              scanReason: 'upload_missing',
+            },
+          },
+        );
+        throw err.businessRule('upload_missing');
+      }
       throw error;
     }
 
